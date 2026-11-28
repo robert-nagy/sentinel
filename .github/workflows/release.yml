@@ -33,7 +33,10 @@ jobs:
       has-changesets: ${{ steps.changesets.outputs.hasChangesets }}
       released: ${{ steps.publish.outputs.released }}
     steps:
+      # Full history: publishing checks which commits `main` and `release` contain (ADR-0009).
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -50,10 +53,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # No pending changesets: the version PR has merged (or nothing changed). The script does
-      # nothing when vX.Y.Z already exists, and never force-pushes `release`.
+      # nothing when vX.Y.Z already exists, refuses a commit that is not on main or older than
+      # the one `release` was built from, and never force-pushes. A manual run on another branch
+      # (such as the version PR's) must not publish at all.
       - name: Publish the release branch and tag
         id: publish
-        if: steps.changesets.outputs.hasChangesets == 'false'
+        if: steps.changesets.outputs.hasChangesets == 'false' && github.ref == 'refs/heads/main'
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

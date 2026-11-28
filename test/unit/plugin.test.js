@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import process from 'node:process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,82 +12,36 @@ import {
   checkNoTrackedBundle,
   deriveCodexMarketplace,
   deriveCursorMarketplace,
-  deriveManifests,
   releaseCommit,
   releaseTree,
   repositoryUrl,
   skillDirs,
   sourcePath,
   toJsonText,
+  verifyFresh,
 } from '../../scripts/plugin-lib.js';
+import {
+  FAKE_BUNDLE,
+  GIT_IDENTITY,
+  REPO_URL,
+  claudePlugin,
+  gitSource,
+  marketplace,
+  pluginFixture,
+} from '../helpers/plugin-fixture.js';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const REPO_URL = 'https://github.com/acme/tool.git';
-
-// A stand-in for the real bundle: answers the two commands check:plugin runs.
-const FAKE_BUNDLE = [
-  "const args = process.argv.slice(2).join(' ');",
-  "if (args === '--version') process.stdout.write('1.0.0\\n');",
-  'else if (args === \'config schema\') process.stdout.write(\'{"type":"object"}\\n\');',
-  '',
-].join('\n');
-
-const gitSource = {
-  source: 'git-subdir',
-  url: REPO_URL,
-  path: 'plugins/sentinel',
-  ref: RELEASE_BRANCH,
-};
-const marketplace = {
-  name: 'acme',
-  owner: { name: 'Acme' },
-  metadata: { description: 'd' },
-  plugins: [{ name: 'tool', source: gitSource, description: 'x', category: 'development' }],
-};
-const claudePlugin = { name: 'tool', version: '1.0.0', description: 'x', keywords: ['k'] };
 
 let root;
 let bundle;
-
-function write(relPath, content) {
-  const target = join(root, relPath);
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, content, 'utf8');
-}
-
-function git(...args) {
-  return execFileSync('git', args, {
-    cwd: root,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 't',
-      GIT_AUTHOR_EMAIL: 't@example.com',
-      GIT_COMMITTER_NAME: 't',
-      GIT_COMMITTER_EMAIL: 't@example.com',
-    },
-  }).trim();
-}
-
-function writeFixture() {
-  write(
-    'package.json',
-    toJsonText({ name: 'p', version: '1.0.0', repository: { url: `git+${REPO_URL}` } }),
-  );
-  write(PATHS.claudeMarketplace, toJsonText(marketplace));
-  write(PATHS.claudePlugin, toJsonText(claudePlugin));
-  for (const [path, value] of Object.entries(deriveManifests(root))) write(path, toJsonText(value));
-  for (const skill of ['one', 'two']) {
-    write(`plugins/sentinel/skills/${skill}/SKILL.md`, `---\nname: ${skill}\n---\n`);
-  }
-  write(PATHS.schema, toJsonText({ type: 'object' }));
-  write('fake-bundle.mjs', FAKE_BUNDLE);
-  bundle = join(root, 'fake-bundle.mjs');
-}
+let write;
+let git;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'sentinel-plugin-'));
-  writeFixture();
+  const fixture = pluginFixture(root);
+  ({ write, git } = fixture);
+  bundle = fixture.writePlugin();
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
@@ -163,6 +116,33 @@ describe('checkConsistency', () => {
     expect(text).toContain('source.ref is "main", expected "release"');
   });
 
+  const writeSource = (source) => {
+    const plugins = [{ name: 'tool', source, description: 'x' }];
+    write(PATHS.claudeMarketplace, toJsonText({ ...marketplace, plugins }));
+  };
+
+  it('flags a relative source, which would install a plugin without a bundle', () => {
+    writeSource('./plugins/sentinel');
+    expect(checkConsistency(root, bundle).join('\n')).toContain(
+      'source is "./plugins/sentinel", expected a git-subdir source',
+    );
+  });
+
+  it('flags a source path other than the plugin folder', () => {
+    writeSource({ ...gitSource, path: 'plugins/other' });
+    expect(checkConsistency(root, bundle).join('\n')).toContain(
+      'source.path is "plugins/other", expected "plugins/sentinel"',
+    );
+  });
+
+  it.each([
+    ['an unsupported', { source: 'github', repo: 'a/b' }],
+    ['a missing', undefined],
+  ])('reports %s source as a problem instead of throwing', (_, source) => {
+    writeSource(source);
+    expect(checkConsistency(root, bundle).join('\n')).toContain('unsupported plugin source');
+  });
+
   it('flags a bundle whose version differs from package.json', () => {
     write(
       'package.json',
@@ -181,6 +161,25 @@ describe('checkConsistency', () => {
     expect(checkConsistency(root, join(root, 'missing.mjs')).join('\n')).toContain(
       'the bundle does not run',
     );
+  });
+});
+
+describe('verifyFresh', () => {
+  const copy = (skill) => `plugins/sentinel/skills/${skill}/scripts/${BUNDLE_NAME}`;
+  const build = () => bundle;
+
+  it('passes when every skill holds the fresh build', () => {
+    write(copy('one'), FAKE_BUNDLE);
+    write(copy('two'), FAKE_BUNDLE);
+    expect(verifyFresh(root, { build })).toEqual([]);
+  });
+
+  it('names a missing copy and a stale one', () => {
+    write(copy('two'), `${FAKE_BUNDLE}// changed\n`);
+    expect(verifyFresh(root, { build })).toEqual([
+      `${copy('one')} is missing`,
+      `${copy('two')} is stale: it does not match a fresh build of src/`,
+    ]);
   });
 });
 
@@ -213,10 +212,7 @@ describe('release commit', () => {
 
   beforeEach(() => {
     // releaseCommit runs git with this process's environment, as the release job does.
-    vi.stubEnv('GIT_AUTHOR_NAME', 't');
-    vi.stubEnv('GIT_AUTHOR_EMAIL', 't@example.com');
-    vi.stubEnv('GIT_COMMITTER_NAME', 't');
-    vi.stubEnv('GIT_COMMITTER_EMAIL', 't@example.com');
+    for (const [name, value] of Object.entries(GIT_IDENTITY)) vi.stubEnv(name, value);
     git('init', '-q');
     git('add', '-A');
     git('commit', '-q', '-m', 'main 1');

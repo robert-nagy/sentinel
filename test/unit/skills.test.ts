@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const pluginDir = join(root, 'plugins', 'sentinel');
 const skillsDir = join(pluginDir, 'skills');
 const agentsDir = join(pluginDir, 'agents');
-// The bundle the skills are checked against: a fresh build of src/ (test/global-setup.ts), not
+// The bundle the skills are checked against: a fresh build of src/ (test/global-setup.js), not
 // a committed copy, so a PR adds a command and the skill step that calls it together (ADR-0009).
 const bundle = process.env.SENTINEL_BUNDLE ?? join(root, 'dist-bundle', 'sentinel.mjs');
 

@@ -1,4 +1,4 @@
-// Logic behind scripts/build-plugin.js and scripts/publish-release.js: derives the generated
+// Logic behind scripts/build-plugin.js and scripts/publish-lib.js: derives the generated
 // manifests from the hand-written Claude Code ones, checks that the plugin is consistent, and
 // builds the release commit (ADR-0006, ADR-0009).
 import { execFileSync } from 'node:child_process';
@@ -45,7 +45,7 @@ function sha256(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
-function git(root, args, options = {}) {
+export function git(root, args, options = {}) {
   return execFileSync('git', args, {
     cwd: root,
     encoding: 'utf8',
@@ -172,30 +172,43 @@ export function checkConsistency(root, bundlePath) {
       `${PATHS.claudePlugin} version ${String(claudePlugin.version)} differs from package.json ${pkg.version}`,
     );
   }
+  // Installs must come from the release branch: only it holds the bundle (ADR-0009).
+  const expected = {
+    source: 'git-subdir',
+    url: repositoryUrl(pkg),
+    path: PLUGIN_DIR,
+    ref: RELEASE_BRANCH,
+  };
+  let unreadable = false;
   for (const entry of marketplace.plugins) {
+    const label = `${PATHS.claudeMarketplace}: plugin "${entry.name}"`;
     let path;
     try {
       path = sourcePath(entry.source);
     } catch (error) {
-      problems.push(`${PATHS.claudeMarketplace}: plugin "${entry.name}": ${error.message}`);
+      problems.push(`${label}: ${error.message}`);
+      unreadable = true;
       continue;
     }
-    if (typeof entry.source !== 'string') {
-      const expected = { source: 'git-subdir', url: repositoryUrl(pkg), ref: RELEASE_BRANCH };
+    if (typeof entry.source === 'string') {
+      problems.push(
+        `${label} source is ${JSON.stringify(entry.source)}, expected a git-subdir source of the ${RELEASE_BRANCH} branch`,
+      );
+    } else {
       for (const [key, value] of Object.entries(expected)) {
         if (entry.source[key] !== value) {
           problems.push(
-            `${PATHS.claudeMarketplace}: plugin "${entry.name}" source.${key} is ${JSON.stringify(entry.source[key])}, expected ${JSON.stringify(value)}`,
+            `${label} source.${key} is ${JSON.stringify(entry.source[key])}, expected ${JSON.stringify(value)}`,
           );
         }
       }
     }
     if (!existsSync(join(root, path, '.claude-plugin/plugin.json'))) {
-      problems.push(
-        `${PATHS.claudeMarketplace}: plugin "${entry.name}" has no plugin.json at ${path}`,
-      );
+      problems.push(`${label} has no plugin.json at ${path}`);
     }
   }
+  // The other catalogs are derived from these sources, so stop when one cannot be read.
+  if (unreadable) return problems;
 
   for (const [path, expected] of Object.entries(deriveManifests(root))) {
     if (!existsSync(join(root, path))) {
@@ -302,8 +315,8 @@ export function buildPlugin(root) {
  * For a checkout of the `release` branch: rebuilds from its `src/` and returns the problems
  * found, including every bundle copy that is missing or differs from the fresh build.
  */
-export function verifyFresh(root) {
-  const fresh = buildBundle(root);
+export function verifyFresh(root, { build = buildBundle } = {}) {
+  const fresh = build(root);
   const problems = checkConsistency(root, fresh);
   const digest = sha256(readFileSync(fresh));
   for (const dir of skillDirs(root)) {
@@ -343,7 +356,7 @@ export function releaseTree(root, commit, bundle) {
   }
 }
 
-function isAncestor(root, ancestor, commit) {
+export function isAncestor(root, ancestor, commit) {
   try {
     git(root, ['merge-base', '--is-ancestor', ancestor, commit]);
     return true;
