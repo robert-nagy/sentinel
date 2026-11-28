@@ -73,6 +73,8 @@ Cursor users with a linked folder or a team marketplace must switch to `release`
 - `publish-release.js` exits 2 on an unknown option, and treats npm's own `--dry-run` as a dry
   run, so a mistyped flag cannot publish.
 
+**Found by review round 3.** The test setup rebuilds the bundle before every watch-mode rerun.
+
 ## API changes
 
 - `scripts/publish-release.js` keeps its flags and output. It gains two refusals (above).
