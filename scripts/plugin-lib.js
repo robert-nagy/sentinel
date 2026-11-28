@@ -1,14 +1,28 @@
-// Logic behind scripts/build-plugin.js: derives the generated manifests from the hand-written
-// Claude Code ones and checks that the committed plugin is consistent (ADR-0006).
+// Logic behind scripts/build-plugin.js and scripts/publish-release.js: derives the generated
+// manifests from the hand-written Claude Code ones, checks that the plugin is consistent, and
+// builds the release commit (ADR-0006, ADR-0009).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 
 export const PLUGIN_DIR = 'plugins/sentinel';
 export const BUNDLE_NAME = 'sentinel.mjs';
 export const BUNDLE_BUILD_PATH = `dist-bundle/${BUNDLE_NAME}`;
+/** Pathspec of the bundle copies; `main` must track none of them (ADR-0009). */
+export const BUNDLE_GLOB = `plugins/*/skills/*/scripts/${BUNDLE_NAME}`;
+/** The branch that holds released plugins, bundle included; the catalogs point at it. */
+export const RELEASE_BRANCH = 'release';
 
 export const PATHS = {
   claudeMarketplace: '.claude-plugin/marketplace.json',
@@ -31,6 +45,33 @@ function sha256(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
+function git(root, args, options = {}) {
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  }).trim();
+}
+
+/** `https://github.com/o/r.git` from package.json's `repository`, without a `git+` prefix. */
+export function repositoryUrl(pkg) {
+  const url = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
+  if (typeof url !== 'string' || url === '') throw new Error('package.json has no repository url');
+  return url.replace(/^git\+/, '');
+}
+
+/**
+ * The plugin's folder relative to the repository root, from a Claude catalog source: a
+ * relative path, or a `git-subdir` source that points at this repository.
+ */
+export function sourcePath(source) {
+  const path = typeof source === 'string' ? source : source?.path;
+  if (typeof path !== 'string')
+    throw new Error(`unsupported plugin source ${JSON.stringify(source)}`);
+  return path.replace(/^\.\//, '');
+}
+
 /** Agent Plugins 1.0 root manifest (VS Code / Copilot, Codex, Cursor). */
 export function deriveAgentPlugin(claudePlugin) {
   const { name, version, description, author, homepage, repository, license, keywords } =
@@ -48,21 +89,32 @@ export function deriveAgentPlugin(claudePlugin) {
   };
 }
 
-/** Codex catalog. */
+/** Codex catalog: the same git source as Claude's, or a local path. */
 export function deriveCodexMarketplace(marketplace) {
   return {
     name: marketplace.name,
     interface: { displayName: marketplace.name },
     plugins: marketplace.plugins.map((entry) => ({
       name: entry.name,
-      source: { source: 'local', path: entry.source },
+      source:
+        typeof entry.source === 'string'
+          ? { source: 'local', path: entry.source }
+          : {
+              source: 'git-subdir',
+              url: entry.source.url,
+              path: `./${sourcePath(entry.source)}`,
+              ...(entry.source.ref === undefined ? {} : { ref: entry.source.ref }),
+            },
       policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
       category: entry.category ?? 'development',
     })),
   };
 }
 
-/** Cursor catalog. */
+/**
+ * Cursor catalog. Cursor's git source types are unverified, so it keeps a relative path; a
+ * team marketplace imports the repository at the `release` branch (ADR-0009).
+ */
 export function deriveCursorMarketplace(marketplace) {
   return {
     name: marketplace.name,
@@ -70,7 +122,7 @@ export function deriveCursorMarketplace(marketplace) {
     metadata: marketplace.metadata,
     plugins: marketplace.plugins.map((entry) => ({
       name: entry.name,
-      source: entry.source.replace(/^\.\//, ''),
+      source: sourcePath(entry.source),
       description: entry.description,
     })),
   };
@@ -97,7 +149,7 @@ export function skillDirs(root) {
 }
 
 function runBundle(root, bundlePath, args) {
-  return execFileSync(process.execPath, [join(root, bundlePath), ...args], {
+  return execFileSync(process.execPath, [bundlePath, ...args], {
     encoding: 'utf8',
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -106,24 +158,41 @@ function runBundle(root, bundlePath, args) {
 }
 
 /**
- * Consistency of the committed plugin. Never compares against `src/`, so feature PRs that
- * leave the bundle alone cannot fail it. Returns a list of problems (empty when fine).
+ * Consistency of the plugin's hand-written and derived files, checked against `bundlePath`
+ * (an absolute path, normally a fresh build). Returns a list of problems (empty when fine).
  */
-export function checkConsistency(root) {
+export function checkConsistency(root, bundlePath) {
   const problems = [];
-  const pkgVersion = readJson(root, 'package.json').version;
+  const pkg = readJson(root, 'package.json');
   const claudePlugin = readJson(root, PATHS.claudePlugin);
   const marketplace = readJson(root, PATHS.claudeMarketplace);
 
-  if (claudePlugin.version !== pkgVersion) {
+  if (claudePlugin.version !== pkg.version) {
     problems.push(
-      `${PATHS.claudePlugin} version ${String(claudePlugin.version)} differs from package.json ${pkgVersion}`,
+      `${PATHS.claudePlugin} version ${String(claudePlugin.version)} differs from package.json ${pkg.version}`,
     );
   }
   for (const entry of marketplace.plugins) {
-    if (!existsSync(join(root, entry.source, '.claude-plugin/plugin.json'))) {
+    let path;
+    try {
+      path = sourcePath(entry.source);
+    } catch (error) {
+      problems.push(`${PATHS.claudeMarketplace}: plugin "${entry.name}": ${error.message}`);
+      continue;
+    }
+    if (typeof entry.source !== 'string') {
+      const expected = { source: 'git-subdir', url: repositoryUrl(pkg), ref: RELEASE_BRANCH };
+      for (const [key, value] of Object.entries(expected)) {
+        if (entry.source[key] !== value) {
+          problems.push(
+            `${PATHS.claudeMarketplace}: plugin "${entry.name}" source.${key} is ${JSON.stringify(entry.source[key])}, expected ${JSON.stringify(value)}`,
+          );
+        }
+      }
+    }
+    if (!existsSync(join(root, path, '.claude-plugin/plugin.json'))) {
       problems.push(
-        `${PATHS.claudeMarketplace}: plugin "${entry.name}" has no plugin.json at ${entry.source}`,
+        `${PATHS.claudeMarketplace}: plugin "${entry.name}" has no plugin.json at ${path}`,
       );
     }
   }
@@ -140,54 +209,50 @@ export function checkConsistency(root) {
 
   const skills = skillDirs(root);
   if (skills.length === 0) problems.push(`${PLUGIN_DIR}/skills has no skills`);
-  const digests = new Map();
   for (const dir of skills) {
     if (!existsSync(join(root, dir, 'SKILL.md'))) problems.push(`${dir}/SKILL.md is missing`);
-    const bundle = join(root, dir, 'scripts', BUNDLE_NAME);
-    if (!existsSync(bundle)) {
-      problems.push(`${dir}/scripts/${BUNDLE_NAME} is missing; run npm run build:plugin`);
-    } else {
-      digests.set(dir, sha256(readFileSync(bundle)));
-    }
-  }
-  if (new Set(digests.values()).size > 1) {
-    problems.push(`the skill bundle copies differ: ${[...digests.keys()].join(', ')}`);
   }
 
-  const first = skills.find((dir) => digests.has(dir));
-  if (first !== undefined) {
-    const bundlePath = `${first}/scripts/${BUNDLE_NAME}`;
-    try {
-      const reported = runBundle(root, bundlePath, ['--version']).trim();
-      if (reported !== pkgVersion) {
-        problems.push(
-          `the committed bundle reports version ${reported}, package.json says ${pkgVersion}`,
-        );
-      }
-      if (existsSync(join(root, PATHS.schema))) {
-        const schema = JSON.parse(runBundle(root, bundlePath, ['config', 'schema']));
-        if (JSON.stringify(schema) !== JSON.stringify(readJson(root, PATHS.schema))) {
-          problems.push(
-            `${PATHS.schema} does not match the committed bundle; run npm run build:plugin`,
-          );
-        }
-      } else {
-        problems.push(`${PATHS.schema} is missing; run npm run build:plugin`);
-      }
-    } catch (error) {
-      problems.push(
-        `the committed bundle does not run: ${error instanceof Error ? error.message : String(error)}`,
-      );
+  try {
+    const reported = runBundle(root, bundlePath, ['--version']).trim();
+    if (reported !== pkg.version) {
+      problems.push(`the bundle reports version ${reported}, package.json says ${pkg.version}`);
     }
+    if (existsSync(join(root, PATHS.schema))) {
+      const schema = JSON.parse(runBundle(root, bundlePath, ['config', 'schema']));
+      if (JSON.stringify(schema) !== JSON.stringify(readJson(root, PATHS.schema))) {
+        problems.push(`${PATHS.schema} does not match the bundle; run npm run build:plugin`);
+      }
+    } else {
+      problems.push(`${PATHS.schema} is missing; run npm run build:plugin`);
+    }
+  } catch (error) {
+    problems.push(
+      `the bundle does not run: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   return problems;
 }
 
-/** Builds `dist-bundle/sentinel.mjs` from `src/` with tsup. */
+/** Bundle copies git tracks under `root`; `main` must track none (ADR-0009). */
+export function trackedBundles(root) {
+  const out = git(root, ['ls-files', '-z', '--', BUNDLE_GLOB]);
+  return out.split('\0').filter((path) => path !== '');
+}
+
+/** Problems for `main` and pull requests: tracked bundle copies, one line each. */
+export function checkNoTrackedBundle(root) {
+  return trackedBundles(root).map(
+    (path) =>
+      `${path} is tracked: pull requests must not add the generated bundle; the release job builds it (ADR-0009). Run git rm --cached ${path}`,
+  );
+}
+
+/** Builds `dist-bundle/sentinel.mjs` from `src/` with tsup and returns its absolute path. */
 export function buildBundle(root) {
   execFileSync('npx', ['tsup', '--config', 'tsup.bundle.config.ts'], {
     cwd: root,
-    stdio: 'inherit',
+    stdio: ['ignore', 'ignore', 'inherit'],
     shell: process.platform === 'win32',
   });
   return join(root, BUNDLE_BUILD_PATH);
@@ -206,7 +271,10 @@ function writeIfChanged(root, relPath, text) {
   writeFileSync(target, text, 'utf8');
 }
 
-/** Rebuilds the bundle, copies it into every skill, stamps versions and writes derived files. */
+/**
+ * Rebuilds the bundle, copies it into every skill (git-ignored on `main`), stamps versions and
+ * writes derived files. Returns the bundle's absolute path.
+ */
 export function buildPlugin(root) {
   const bundlePath = buildBundle(root);
   const bundle = readFileSync(bundlePath);
@@ -225,24 +293,73 @@ export function buildPlugin(root) {
   for (const [path, value] of Object.entries(deriveManifests(root))) {
     writeIfChanged(root, path, toJsonText(value));
   }
-  const schema = runBundle(root, BUNDLE_BUILD_PATH, ['config', 'schema']);
+  const schema = runBundle(root, bundlePath, ['config', 'schema']);
   writeIfChanged(root, PATHS.schema, toJsonText(JSON.parse(schema)));
+  return bundlePath;
 }
 
 /**
- * Release-time guard: rebuilds from `src/` and returns the problems found when the committed
- * files differ from the fresh output.
+ * For a checkout of the `release` branch: rebuilds from its `src/` and returns the problems
+ * found, including every bundle copy that is missing or differs from the fresh build.
  */
 export function verifyFresh(root) {
-  const problems = checkConsistency(root);
-  const fresh = sha256(readFileSync(buildBundle(root)));
+  const fresh = buildBundle(root);
+  const problems = checkConsistency(root, fresh);
+  const digest = sha256(readFileSync(fresh));
   for (const dir of skillDirs(root)) {
     const committed = join(root, dir, 'scripts', BUNDLE_NAME);
-    if (existsSync(committed) && sha256(readFileSync(committed)) !== fresh) {
+    if (!existsSync(committed)) {
+      problems.push(`${dir}/scripts/${BUNDLE_NAME} is missing`);
+    } else if (sha256(readFileSync(committed)) !== digest) {
       problems.push(
         `${dir}/scripts/${BUNDLE_NAME} is stale: it does not match a fresh build of src/`,
       );
     }
   }
   return problems;
+}
+
+/**
+ * The tree of the release commit: `commit`'s tree plus `bundle` (a file path) at
+ * `scripts/sentinel.mjs` in every skill folder of that tree. Written with a throwaway index,
+ * so the working tree and the real index are untouched. Returns the tree id.
+ */
+export function releaseTree(root, commit, bundle) {
+  const dir = mkdtempSync(join(tmpdir(), 'sentinel-release-'));
+  const env = { ...process.env, GIT_INDEX_FILE: join(dir, 'index') };
+  try {
+    git(root, ['read-tree', commit], { env });
+    const blob = git(root, ['hash-object', '-w', '--', bundle]);
+    const skills = git(root, ['ls-tree', '-d', '--name-only', `${commit}:${PLUGIN_DIR}/skills`])
+      .split('\n')
+      .filter((name) => name !== '');
+    for (const skill of skills) {
+      const path = `${PLUGIN_DIR}/skills/${skill}/scripts/${BUNDLE_NAME}`;
+      git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env });
+    }
+    return git(root, ['write-tree'], { env });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function isAncestor(root, ancestor, commit) {
+  try {
+    git(root, ['merge-base', '--is-ancestor', ancestor, commit]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The release commit for `tree`. Its parents make it a fast-forward of `releaseHead` (when
+ * there is one) and keep `mainCommit` in its history, so the branch never needs a force-push.
+ */
+export function releaseCommit(root, { tree, mainCommit, releaseHead, message }) {
+  const parents =
+    releaseHead === undefined || isAncestor(root, releaseHead, mainCommit)
+      ? [mainCommit]
+      : [releaseHead, mainCommit];
+  return git(root, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', message]);
 }

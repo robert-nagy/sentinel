@@ -10,6 +10,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const pluginDir = join(root, 'plugins', 'sentinel');
 const skillsDir = join(pluginDir, 'skills');
 const agentsDir = join(pluginDir, 'agents');
+// The bundle the skills are checked against: a fresh build of src/ (test/global-setup.ts), not
+// a committed copy, so a PR adds a command and the skill step that calls it together (ADR-0009).
+const bundle = process.env.SENTINEL_BUNDLE ?? join(root, 'dist-bundle', 'sentinel.mjs');
 
 const skills = readdirSync(skillsDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -103,9 +106,8 @@ describe('skill files', () => {
       for (const verb of named) expect(known, `${verb} in ${name}`).toContain(verb);
     });
 
-    it('only names CLI commands the committed bundle has', async () => {
-      const bundle = join(skillsDir, name, 'scripts', 'sentinel.mjs');
-      expect(existsSync(bundle)).toBe(true);
+    it('only names CLI commands that a fresh build of src/ has', async () => {
+      expect(existsSync(bundle), `bundle not found: ${bundle}`).toBe(true);
       const seen = new Set<string>();
       for (const chain of commandChains(text)) {
         const key = chain.join(' ');
@@ -116,6 +118,12 @@ describe('skill files', () => {
           timeoutMs: 45_000,
         });
         expect(result.exitCode, `"sentinel ${key}" in ${name}: ${result.stderr}`).toBe(0);
+        // An unknown command prints the parent's help and still exits 0, so check whose help it
+        // is. Chain words are [a-z-] only, so they need no escaping in the pattern.
+        expect(
+          result.stdout.split('\n')[0],
+          `"sentinel ${key}" in ${name} is not a command`,
+        ).toMatch(new RegExp(`^Usage: sentinel ${key}( |$)`));
       }
     });
   });

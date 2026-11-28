@@ -2,10 +2,13 @@ name: Release
 
 # Changesets flow: on every push to main, either opens/updates a
 # "chore: version packages" PR (when unreleased changesets exist) or, once that
-# PR is merged, tags the new version (vX.Y.Z) and creates a GitHub Release.
+# PR is merged, publishes the release: scripts/publish-release.js commits main's
+# files plus the built bundle to the `release` branch, and creates the GitHub
+# Release with the tag vX.Y.Z on that commit.
 #
 # Nothing is published to npm: sentinel is distributed as a plugin marketplace
-# from this repository (docs/adr/0006-marketplace-distribution.md).
+# from this repository (docs/adr/0006-marketplace-distribution.md). `main` carries
+# no bundle; the catalogs point at the `release` branch (docs/adr/0009-bundle-out-of-feature-prs.md).
 
 on:
   push:
@@ -28,6 +31,7 @@ jobs:
       pull-requests: write
     outputs:
       has-changesets: ${{ steps.changesets.outputs.hasChangesets }}
+      released: ${{ steps.publish.outputs.released }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -37,27 +41,26 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run check:plugin
-      # Guard the tag: with no pending changesets the next step may tag a release, so the
-      # committed bundle must equal a fresh build of src/. Between releases the bundle is
-      # allowed to lag behind main (ADR-0006), so the check is skipped while changesets wait.
-      - name: Bundle matches source (before tagging)
-        run: |
-          if ls .changeset/*.md 2>/dev/null | grep -qv 'README.md'; then
-            echo "pending changesets: bundle is refreshed by the version PR, skipping"
-          else
-            node scripts/build-plugin.js --verify-fresh
-          fi
       - uses: changesets/action@v1
         id: changesets
         with:
           version: npm run version-packages
-          # `changeset tag` creates the vX.Y.Z tag for the private package; the
-          # action pushes it and creates the GitHub Release.
-          publish: npm run release
           title: 'chore: version packages'
           commit: 'chore: version packages'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # No pending changesets: the version PR has merged (or nothing changed). The script does
+      # nothing when vX.Y.Z already exists, and never force-pushes `release`.
+      - name: Publish the release branch and tag
+        id: publish
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
 
   version-pr-checks:
     # Pushes made with GITHUB_TOKEN do not start workflows on their own (pull_request runs
@@ -78,3 +81,19 @@ jobs:
         run: |
           gh workflow run ci.yml --ref changeset-release/main
           gh workflow run security.yml --ref changeset-release/main
+
+  verify-release:
+    # Pushes made with GITHUB_TOKEN start no workflows, so dispatch the independent rebuild of
+    # the new release commit (ADR-0009, decision 6). Only this job holds `actions: write`.
+    name: Verify the release bundle
+    needs: release
+    if: needs.release.outputs.released != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Release verify
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-verify.yml --ref release

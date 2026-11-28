@@ -55,7 +55,7 @@
     "build:plugin": "node scripts/build-plugin.js",
     "check:plugin": "node scripts/build-plugin.js --check",
     "version-packages": "changeset version && npm run build:plugin",
-    "release": "changeset tag"
+    "release": "node scripts/publish-release.js"
   },
   "dependencies": {
     "commander": "^14.0.0",

@@ -7,8 +7,10 @@
     {
       "name": "sentinel",
       "source": {
-        "source": "local",
-        "path": "./plugins/sentinel"
+        "source": "git-subdir",
+        "url": "https://github.com/robert-nagy/sentinel.git",
+        "path": "./plugins/sentinel",
+        "ref": "release"
       },
       "policy": {
         "installation": "AVAILABLE",

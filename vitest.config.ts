@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     include: ['test/unit/**/*.test.{ts,js}'],
+    globalSetup: ['test/global-setup.js'],
     environment: 'node',
     coverage: {
       provider: 'v8',

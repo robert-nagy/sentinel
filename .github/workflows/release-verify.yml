@@ -1,0 +1,27 @@
+name: Release verify
+
+# Rebuilds the bundle from the `src/` of the release branch and fails if any committed copy
+# differs (ADR-0009, decision 6). Anyone can repeat this check: check out a vX.Y.Z tag, run
+# `npm ci` and `node scripts/build-plugin.js --verify-fresh`.
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Bundle matches source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-plugin.js --verify-fresh
