@@ -136,6 +136,11 @@ describe('checkConsistency', () => {
     );
   });
 
+  it('flags an extra source key, such as a sha that pins another commit', () => {
+    writeSource({ ...gitSource, sha: 'a'.repeat(40) });
+    expect(checkConsistency(root, bundle).join('\n')).toContain('source.sha is not allowed');
+  });
+
   it.each([
     ['an unsupported', { source: 'github', repo: 'a/b' }],
     ['a missing', undefined],
@@ -323,6 +328,13 @@ describe('this repository', () => {
 
   it('has a consistent plugin', () => {
     expect(checkConsistency(repoRoot, freshBundle)).toEqual([]);
+  });
+
+  it('verifies the release branch when the check is dispatched from main', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/release-verify.yml'), 'utf8');
+    expect(workflow).toContain(
+      "ref: ${{ github.ref == 'refs/heads/main' && 'release' || github.ref }}",
+    );
   });
 
   it('tracks no bundle copy on this branch', () => {

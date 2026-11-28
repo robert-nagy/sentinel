@@ -75,6 +75,9 @@ Cursor users with a linked folder or a team marketplace must switch to `release`
 
 **Found by review round 3.** The test setup rebuilds the bundle before every watch-mode rerun.
 
+**Found by review round 5.** `check:plugin` rejects extra source keys such as `sha`, and a
+manual run of `release-verify.yml` from `main` checks the `release` branch.
+
 ## API changes
 
 - `scripts/publish-release.js` keeps its flags and output. It gains two refusals (above).

@@ -195,6 +195,10 @@ export function checkConsistency(root, bundlePath) {
         `${label} source is ${JSON.stringify(entry.source)}, expected a git-subdir source of the ${RELEASE_BRANCH} branch`,
       );
     } else {
+      for (const key of Object.keys(entry.source)) {
+        // A `sha`, for one, would pin installs to a commit other than the branch's head.
+        if (!Object.hasOwn(expected, key)) problems.push(`${label} source.${key} is not allowed`);
+      }
       for (const [key, value] of Object.entries(expected)) {
         if (entry.source[key] !== value) {
           problems.push(

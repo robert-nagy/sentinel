@@ -17,9 +17,11 @@ jobs:
     name: Bundle matches source
     runs-on: ubuntu-latest
     steps:
-      # Full history: the check compares HEAD with its commit on origin/main.
+      # Full history: the check compares HEAD with its commit on origin/main. A manual run from
+      # main (the default) checks the release branch; a tag can be picked instead.
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'release' || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
