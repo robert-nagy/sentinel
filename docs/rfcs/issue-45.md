@@ -6,7 +6,7 @@
 
 Fix the 8 findings from the `sentinel-review` of PR #47: guard the release publish against
 running from the wrong commit, tighten and harden `check:plugin`, test the publish flow and
-`verifyFresh`, and bring the remaining docs in line with ADR-0009. The design of ADR-0009 does not
+`verifyFresh`, and bring the remaining docs in line with ADR-0010. The design of ADR-0010 does not
 change.
 
 ## Motivation
@@ -59,7 +59,7 @@ and docs. No new language, framework, layer or top-level folder.
 
 **F5, F6: docs.** Update `CONTRIBUTING.md` (test description and "Core PRs and skill PRs"),
 `docs/PLAN.md` (packaging mechanics, risk table, decision Q21), `SECURITY.md` (the bundle is on
-`release`), add an "amended by ADR-0009" note to ADR-0008, and correct the PRD's data model.
+`release`), add an "amended by ADR-0010" note to ADR-0008, and correct the PRD's data model.
 
 **F7.** The changeset and README say Claude Code, Codex and VS Code need no change, and that
 Cursor users with a linked folder or a team marketplace must switch to `release`.

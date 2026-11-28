@@ -51,7 +51,7 @@ installed skill folder carries a copy of the CLI as `scripts/sentinel.mjs`. Mark
 by cloning git without a build step, so the bundle has to be committed, but only on the
 `release` branch, which the catalogs point at. Rules
 ([ADR-0006](docs/adr/0006-marketplace-distribution.md),
-[ADR-0009](docs/adr/0009-bundle-out-of-feature-prs.md)):
+[ADR-0010](docs/adr/0010-bundle-out-of-feature-prs.md)):
 
 - **No PR carries the bundle.** The copies are git-ignored on `main`. `npm run build:plugin`
   writes them locally, so you can load the plugin from your checkout (for example with

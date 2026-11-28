@@ -123,7 +123,7 @@ sentinel/
 ├── LICENSE (MIT) · package.json (private) · tsconfig.json · tsup.config.ts · README.md
 ```
 
-`scripts/sentinel.mjs` in each skill is the same file: a single-file build of `src/`, written by `scripts/build-plugin.js`. It is git-ignored on `main` and committed only on the `release` branch by the release job (ADR-0009).
+`scripts/sentinel.mjs` in each skill is the same file: a single-file build of `src/`, written by `scripts/build-plugin.js`. It is git-ignored on `main` and committed only on the `release` branch by the release job (ADR-0010).
 
 ---
 
@@ -175,6 +175,7 @@ sentinel/
 - Manifest detectors: `package.json` (+ lockfile → npm/pnpm/yarn/bun), `pyproject.toml`/`requirements*.txt`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle*`, `*.csproj`/`*.sln`, `Gemfile`, `composer.json`. Frameworks are detected from dependencies.
 - Detects the test tooling already in use for each of the 4 tiers. Fills gaps from a per-ecosystem recommendation table (e.g. TS: vitest / vitest+testcontainers / playwright / k6; Python: pytest / pytest+testcontainers / playwright / locust; Go: testing / testcontainers-go / playwright / k6; .NET: xUnit / Testcontainers / Playwright / k6).
 - Empty repo → `{ empty: true }`. In that case `sentinel-setup` has the agent propose a stack from the domain answers for the user to confirm.
+- `architecture.ts` _(ADR-0009, issue #44)_: the stack and architecture decision (layers with ecosystem and path, named style, DDD level, alternatives, folders), checked in code and recorded as `.sentinel/architecture.json` plus a generated ADR. Before any code exists the workflows and README are planned from it.
 - `--install` prints the install commands for each tier and runs them only after confirmation.
 
 ### `issue-tracker.ts` — which tracker, decided in code _(ADR-0005)_
@@ -277,7 +278,7 @@ All skills follow the Agent Skills spec: a folder with `SKILL.md`; `name` must m
 
 | Skill                | Phase | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `disable-model-invocation`       |
 | -------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `sentinel-setup`     | 0     | Detect empty state → grilling → stack proposal/analysis → choose test tiers (confirm installs) → GitHub workflows → README + diagrams → `AGENTS.md` guardrails → GitHub issue forms (M9) → bootstrap branch + PR → hand off to babysit.                                                                                                                                                                                                                            | true                             |
+| `sentinel-setup`     | 0     | Detect empty state → grilling → stack per layer, 2–3 architectures and the folder layout, each with a STOP, recorded as `.sentinel/architecture.json` + ADR (ADR-0009) → choose test tiers (confirm installs) → GitHub workflows → README + diagrams → `AGENTS.md` guardrails → GitHub issue forms (M9) → bootstrap branch + PR → hand off to babysit.                                                                                                             | true                             |
 | `sentinel-intake`    | 1     | `issue resolve` → read what the user wrote (or `get` an issue to refine) → pick the kind → ask only for missing or vague sections, one question at a time with a suggested answer, reading the code instead of asking where it can → `issue attachments` → `issue lint` until 0 → `dedupe` → propose priority → **STOP for approval** → `create` (or `update`, posting the old body as a comment) → `attach` → list _pending upload_ files → offer `sentinel-prd`. | false (the agent may suggest it) |
 | `sentinel-prd`       | 1     | Draft the PRD from the template using `.sentinel/domain.json` and the issue (its sections mapped per [docs/issue-format.md](issue-format.md) from M9) → self-score with the rubric → `prd validate` → refine (≤3) → accept or escalate.                                                                                                                                                                                                                            | false (the agent may suggest it) |
 | `sentinel-mine`      | 1     | `gh search repos` for comparable high-star projects → extract feature/API surfaces → gap list in `docs/feature-gaps.md` → **stop for user approval** → `issue resolve` → `list` candidates + `issue duplicates` to skip duplicates → `create` the approved issues with `labelMap`.                                                                                                                                                                                 | true                             |
@@ -332,7 +333,7 @@ What the plugin contains:
 Packaging mechanics (`scripts/build-plugin.js`):
 
 - Reads the two hand-written Claude files and `package.json`'s version; writes the bundle copies, the derived manifests and `schema/config.json`.
-- The bundle copies are git-ignored on `main`, so no PR carries them. The release job builds them and commits them to the `release` branch (ADR-0009).
+- The bundle copies are git-ignored on `main`, so no PR carries them. The release job builds them and commits them to the `release` branch (ADR-0010).
 - `--check` builds the bundle, checks the plugin against it and fails when git tracks a copy; CI runs it on every PR.
 
 Repo-level guardrails are not something a plugin can install, so `sentinel-setup` writes them with `sentinel guardrails write`: a block in `AGENTS.md` carrying a `sentinel:managed v<version>` marker (re-runs replace only that block), plus an `@AGENTS.md` pointer in `CLAUDE.md` when that file exists, because Claude Code ignores `AGENTS.md` otherwise.
@@ -346,6 +347,8 @@ Not supported in v0.1: OpenCode, the generic `.agents/skills` location and Claud
 ```
 sentinel guardrails write [--dry-run]                        # managed block in AGENTS.md (+ CLAUDE.md pointer)
 sentinel setup [--answers answers.json] [--issue-forms] [--learn-verify]   # Phase 0 (interactive or agent-fed); issue forms: M9; lesson check: M10
+sentinel setup --architecture <decision.json> [--stack <eco>[:<path>],…]   # stack and architecture decision + ADR (ADR-0009)
+sentinel architecture show [--json]                            # the recorded decision; exit 2 when none
 sentinel analyze [--json] [--install]
 sentinel branch name --issue <id> [--title] [--label] [--issue-type] [--type feature|bugfix|hotfix|refactor]
 sentinel worktree add <id> [--type] | remove <id> | prune
@@ -553,13 +556,13 @@ flowchart LR
   M10b --> M10c["M10c: sentinel-learn-pr, CodeHost reads, learn suggest"]
 ```
 
-**Why the split.** A skill may only name CLI commands that exist in a fresh build of `src/`, and no PR carries the bundle (ADR-0009, which replaced ADR-0006's rule that skill PRs rebuild it). So neither _core_ PRs nor _skill_ PRs touch the 1 MB bundle copies. After any merge, a conflict in a generated manifest is resolved by re-running `npm run build:plugin`.
+**Why the split.** A skill may only name CLI commands that exist in a fresh build of `src/`, and no PR carries the bundle (ADR-0010, which replaced ADR-0006's rule that skill PRs rebuild it). So neither _core_ PRs nor _skill_ PRs touch the 1 MB bundle copies. After any merge, a conflict in a generated manifest is resolved by re-running `npm run build:plugin`.
 
 | Shared file                               | Parallel-PR risk                          | Handling                          |
 | ----------------------------------------- | ----------------------------------------- | --------------------------------- |
 | `src/cli/index.ts`, `src/index.ts`        | one added line each; trivial conflicts    | rebase before merge               |
 | `docs/PLAN.md` checkboxes                 | trivial conflicts                         | tick in the PR that does the work |
-| `plugins/sentinel/skills/*/scripts/*.mjs` | none: no PR carries the bundle (ADR-0009) | —                                 |
+| `plugins/sentinel/skills/*/scripts/*.mjs` | none: no PR carries the bundle (ADR-0010) | —                                 |
 | `.changeset/*.md`                         | none (one file per PR)                    | —                                 |
 
 **Recommended: two lanes** (the limit is review and merge bandwidth, not typing).
@@ -623,7 +626,7 @@ Coverage gate: 85% lines on `src/core`.
 | Q18 | _(2026-11-09)_ **No npm.** Distribution is a **plugin marketplace in this repo**, Claude Code format as the source of truth (ADR-0006). Supersedes Q8 and Q16.                                                                                                                                                                       |
 | Q19 | _(2026-11-09)_ Other tools get **thin generated manifests** (Agent Plugins 1.0 `plugin.json`, Codex and Cursor catalogs); CI fails on drift.                                                                                                                                                                                         |
 | Q20 | _(2026-11-09)_ The CLI is **bundled into one file and copied into every skill** (`scripts/sentinel.mjs`); skills call it by relative path.                                                                                                                                                                                           |
-| Q21 | _(2026-11-09)_ The bundle is **committed on `main`**, regenerated only by the version PR. Superseded 2026-11-28 (ADR-0009): committed only on the `release` branch, by the release job.                                                                                                                                              |
+| Q21 | _(2026-11-09)_ The bundle is **committed on `main`**, regenerated only by the version PR. Superseded 2026-11-28 (ADR-0010): committed only on the `release` branch, by the release job.                                                                                                                                              |
 | Q22 | _(2026-11-09)_ **Changesets stay** for versions and the changelog; release = git tag + GitHub Release.                                                                                                                                                                                                                               |
 | Q23 | _(2026-11-09)_ **`sentinel init` and the adapters are dropped**; `sentinel-setup` writes the `AGENTS.md` guardrail block and the config. Supersedes Q10.                                                                                                                                                                             |
 | Q24 | _(2026-11-09)_ Supported tools: **Claude Code, VS Code / Copilot, Codex, Cursor**. OpenCode, generic `.agents` and Claude Desktop are dropped for now.                                                                                                                                                                               |
@@ -648,6 +651,7 @@ Coverage gate: 85% lines on `src/core`.
 | Q43 | _(2026-11-27)_ Users need no syntax: `sentinel-sdlc`, `sentinel-sdlc-auto` and `sentinel-review` **offer** unlearned PRs once, in one line (yes / no / never); plain words also start the skill. `sentinel-sdlc-auto` lists them in its PR description and never waits.                                                              |
 | Q44 | _(2026-11-27)_ `sentinel-learn-pr` takes **one or more PR numbers or links**; with none it **suggests the last 20 merged PRs not learned from yet**. A PR is learned when a shared lesson cites it (team-wide) or this machine reviewed it (local); learned PRs are skipped, and a named one is re-learned only after asking.        |
 | Q45 | _(2026-11-27)_ **Learning only from the user's own PRs** (PR author = the token's login), with **no override**: checked in the CLI (exit 6), re-checked for shared lessons by a `pull_request_target` CI job the PR cannot edit, and made binding by a ruleset `sentinel-setup` offers. Personal lessons rely on the CLI check only. |
+| Q46 | _(2026-11-27)_ The **stack per layer, the architecture and the folder layout are decided with the user during setup** and recorded as `.sentinel/architecture.json` plus an ADR (ADR-0009, issue #44). Both SDLC skills stop and ask when an issue needs a choice that is not recorded, also unattended.                             |
 
 Unverified facts to re-check before implementing ADR-0006:
 

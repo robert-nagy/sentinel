@@ -1,7 +1,7 @@
 name: Release verify
 
 # Fails if the release branch differs from the main commit it was built from in anything but
-# the bundle copies, or if a copy differs from a fresh build of `src/` (ADR-0009, decision 6).
+# the bundle copies, or if a copy differs from a fresh build of `src/` (ADR-0010, decision 6).
 # Anyone can repeat this check: check out a vX.Y.Z tag, run `npm ci` and
 # `node scripts/build-plugin.js --verify-fresh`.
 on:

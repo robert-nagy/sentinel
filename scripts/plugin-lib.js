@@ -1,6 +1,6 @@
 // Logic behind scripts/build-plugin.js and scripts/publish-lib.js: derives the generated
 // manifests from the hand-written Claude Code ones, checks that the plugin is consistent, and
-// builds the release commit (ADR-0006, ADR-0009).
+// builds the release commit (ADR-0006, ADR-0010).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -19,7 +19,7 @@ import process from 'node:process';
 export const PLUGIN_DIR = 'plugins/sentinel';
 export const BUNDLE_NAME = 'sentinel.mjs';
 export const BUNDLE_BUILD_PATH = `dist-bundle/${BUNDLE_NAME}`;
-/** Pathspec of the bundle copies; `main` must track none of them (ADR-0009). */
+/** Pathspec of the bundle copies; `main` must track none of them (ADR-0010). */
 export const BUNDLE_GLOB = `plugins/*/skills/*/scripts/${BUNDLE_NAME}`;
 /** The branch that holds released plugins, bundle included; the catalogs point at it. */
 export const RELEASE_BRANCH = 'release';
@@ -113,7 +113,7 @@ export function deriveCodexMarketplace(marketplace) {
 
 /**
  * Cursor catalog. Cursor's git source types are unverified, so it keeps a relative path; a
- * team marketplace imports the repository at the `release` branch (ADR-0009).
+ * team marketplace imports the repository at the `release` branch (ADR-0010).
  */
 export function deriveCursorMarketplace(marketplace) {
   return {
@@ -172,7 +172,7 @@ export function checkConsistency(root, bundlePath) {
       `${PATHS.claudePlugin} version ${String(claudePlugin.version)} differs from package.json ${pkg.version}`,
     );
   }
-  // Installs must come from the release branch: only it holds the bundle (ADR-0009).
+  // Installs must come from the release branch: only it holds the bundle (ADR-0010).
   const expected = {
     source: 'git-subdir',
     url: repositoryUrl(pkg),
@@ -247,7 +247,7 @@ export function checkConsistency(root, bundlePath) {
   return problems;
 }
 
-/** Bundle copies git tracks under `root`; `main` must track none (ADR-0009). */
+/** Bundle copies git tracks under `root`; `main` must track none (ADR-0010). */
 export function trackedBundles(root) {
   const out = git(root, ['ls-files', '-z', '--', BUNDLE_GLOB]);
   return out.split('\0').filter((path) => path !== '');
@@ -257,7 +257,7 @@ export function trackedBundles(root) {
 export function checkNoTrackedBundle(root) {
   return trackedBundles(root).map(
     (path) =>
-      `${path} is tracked: pull requests must not add the generated bundle; the release job builds it (ADR-0009). Run git rm --cached ${path}`,
+      `${path} is tracked: pull requests must not add the generated bundle; the release job builds it (ADR-0010). Run git rm --cached ${path}`,
   );
 }
 

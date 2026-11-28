@@ -204,7 +204,7 @@ describe('checkNoTrackedBundle', () => {
     const problems = checkNoTrackedBundle(root);
     expect(problems).toHaveLength(2);
     expect(problems[0]).toContain(`plugins/sentinel/skills/one/scripts/${BUNDLE_NAME} is tracked`);
-    expect(problems[0]).toContain('ADR-0009');
+    expect(problems[0]).toContain('ADR-0010');
   });
 });
 

@@ -12,5 +12,5 @@ coverage/
 !.env.example
 !test/fixtures/**/*.log
 # The bundle copies are built by `npm run build:plugin` and committed only on the release
-# branch (ADR-0009).
+# branch (ADR-0010).
 plugins/*/skills/*/scripts/sentinel.mjs

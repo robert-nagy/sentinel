@@ -69,7 +69,7 @@ jobs:
           node-version: 22
           cache: npm
       # The test builds a fresh bundle (test/global-setup.js), stages the plugin as the release
-      # branch would hold it, and runs each skill's bundle from that copy (ADR-0009).
+      # branch would hold it, and runs each skill's bundle from that copy (ADR-0010).
       - run: npm ci
       # Pinned so a Claude Code release cannot break PRs unannounced; bump it on purpose.
       - name: Install the Claude Code CLI

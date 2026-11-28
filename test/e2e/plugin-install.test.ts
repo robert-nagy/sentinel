@@ -1,7 +1,7 @@
 // M8 E2E: install the plugin from this repository's marketplaces the way the host tools do,
 // then run every skill's bundled CLI from the installed copy (ADR-0006).
 //
-// `main` carries no bundle (ADR-0009): the catalogs point at the release branch, which holds
+// `main` carries no bundle (ADR-0010): the catalogs point at the release branch, which holds
 // `main`'s files plus the bundle in every skill. The test stages that tree from this commit's
 // tracked files and a fresh bundle (test/global-setup.js, or SENTINEL_BUNDLE), so it checks the
 // code under test rather than the last release.

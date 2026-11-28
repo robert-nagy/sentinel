@@ -1,4 +1,4 @@
-// Builds the plugin, or checks it (ADR-0006, ADR-0009).
+// Builds the plugin, or checks it (ADR-0006, ADR-0010).
 //   node scripts/build-plugin.js                 rebuild the bundle into every skill (git-ignored),
 //                                                stamp versions, write derived manifests and schema
 //   node scripts/build-plugin.js --check         plugin is consistent with a fresh build of src/,

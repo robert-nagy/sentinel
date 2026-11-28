@@ -1,4 +1,4 @@
-// The release flow behind scripts/publish-release.js (ADR-0009).
+// The release flow behind scripts/publish-release.js (ADR-0010).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -101,7 +101,7 @@ export function publishRelease(
     tree,
     mainCommit: head,
     releaseHead,
-    message: `release ${tag}\n\nBuilt from ${head} by scripts/publish-release.js (ADR-0009).`,
+    message: `release ${tag}\n\nBuilt from ${head} by scripts/publish-release.js (ADR-0010).`,
   });
   log(`release commit ${commit} (tree ${tree}) for ${tag}`);
   if (dryRun) {

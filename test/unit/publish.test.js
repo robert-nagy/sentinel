@@ -1,4 +1,4 @@
-// The release flow of ADR-0009 against a throwaway repository with a bare `origin`.
+// The release flow of ADR-0010 against a throwaway repository with a bare `origin`.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -1,4 +1,4 @@
-// Publishes a release (ADR-0009). Run by release.yml on `main` once the version PR has merged:
+// Publishes a release (ADR-0010). Run by release.yml on `main` once the version PR has merged:
 //   1. builds the plugin from HEAD and checks it;
 //   2. commits HEAD's tree plus the bundle in every skill folder to the `release` branch,
 //      as a fast-forward (never a force-push);

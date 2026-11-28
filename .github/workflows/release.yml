@@ -8,7 +8,7 @@ name: Release
 #
 # Nothing is published to npm: sentinel is distributed as a plugin marketplace
 # from this repository (docs/adr/0006-marketplace-distribution.md). `main` carries
-# no bundle; the catalogs point at the `release` branch (docs/adr/0009-bundle-out-of-feature-prs.md).
+# no bundle; the catalogs point at the `release` branch (docs/adr/0010-bundle-out-of-feature-prs.md).
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
       has-changesets: ${{ steps.changesets.outputs.hasChangesets }}
       released: ${{ steps.publish.outputs.released }}
     steps:
-      # Full history: publishing checks which commits `main` and `release` contain (ADR-0009).
+      # Full history: publishing checks which commits `main` and `release` contain (ADR-0010).
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -89,7 +89,7 @@ jobs:
 
   verify-release:
     # Pushes made with GITHUB_TOKEN start no workflows, so dispatch the independent rebuild of
-    # the new release commit (ADR-0009, decision 6). Only this job holds `actions: write`.
+    # the new release commit (ADR-0010, decision 6). Only this job holds `actions: write`.
     name: Verify the release bundle
     needs: release
     if: needs.release.outputs.released != ''

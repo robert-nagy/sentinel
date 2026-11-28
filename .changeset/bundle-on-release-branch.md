@@ -4,7 +4,7 @@
 
 The plugin now installs from the `release` branch, which holds each release with its bundled
 CLI. `main` no longer carries the 10 bundle copies, so pull requests contain only hand-written
-changes (ADR-0009).
+changes (ADR-0010).
 
 Claude Code, Codex and VS Code installs need no change: the marketplace catalogs point at
 `release`. Cursor users must switch to `release` themselves: set a team marketplace to track that

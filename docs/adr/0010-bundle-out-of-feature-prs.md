@@ -1,4 +1,4 @@
-# ADR-0009: Keep the generated bundle out of pull requests
+# ADR-0010: Keep the generated bundle out of pull requests
 
 - **Status:** Accepted (2026-11-28, option C with D; implemented in PR #47)
 - **Date:** 2026-11-28

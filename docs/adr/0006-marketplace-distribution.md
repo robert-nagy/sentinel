@@ -66,7 +66,7 @@ features that the other tools do not share.
    install by cloning git and run no build step, so built output must be in the tree. Feature
    PRs never touch the bundle; the changesets "version packages" PR rebuilds it and stamps the
    version into every manifest. `main` always carries the bundle of the last release.
-   _Amended by [ADR-0009](0009-bundle-out-of-feature-prs.md): `main` carries no bundle. The
+   _Amended by [ADR-0010](0010-bundle-out-of-feature-prs.md): `main` carries no bundle. The
    release job commits it to the `release` branch, and the catalogs point there._
 7. **Changesets stay, publishing goes.** Changesets still produce the version bump and
    `CHANGELOG.md`. Merging the version PR tags `vX.Y.Z` and creates a GitHub Release. The
@@ -93,7 +93,7 @@ features that the other tools do not share.
 - Skills on `main` can be ahead of the committed bundle between releases. A lint test checks
   every CLI command a skill mentions against the committed bundle; a PR whose skills need a new
   command must rebuild the bundle in the same PR. _Superseded by
-  [ADR-0009](0009-bundle-out-of-feature-prs.md): the lint test runs a fresh build of `src/`,
+  [ADR-0010](0010-bundle-out-of-feature-prs.md): the lint test runs a fresh build of `src/`,
   and no PR carries the bundle._
 - Cursor has no self-serve git install for individuals. Until sentinel is accepted into
   Cursor's marketplace, Cursor users install through a team marketplace or a local folder.

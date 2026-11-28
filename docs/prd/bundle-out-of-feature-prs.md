@@ -51,7 +51,7 @@ The investigation writes a comparison of at least three ways to keep the committ
 
 - Given the current setup described in section 1
 - When the investigation is done
-- Then `docs/adr/0009-bundle-out-of-feature-prs.md` (or the next free ADR number) holds a table with at least 3 options, each with a value for the 4 axes
+- Then `docs/adr/0010-bundle-out-of-feature-prs.md` (or the next free ADR number) holds a table with at least 3 options, each with a value for the 4 axes
 
 ### FR-2: Record one decision
 
@@ -79,11 +79,11 @@ The check behind `test/unit/skills.test.ts:106` keeps failing when a skill names
 
 ### FR-5: Pull requests that add the bundle are rejected
 
-`main` carries no bundle under the chosen option (ADR-0009), so CI blocks any PR that makes git track one again. This includes the version PR. The rule is enforced instead of only documented.
+`main` carries no bundle under the chosen option (ADR-0010), so CI blocks any PR that makes git track one again. This includes the version PR. The rule is enforced instead of only documented.
 
 - Given a PR whose head tracks any path matching `plugins/*/skills/*/scripts/sentinel.mjs`
 - When CI's `quality` job runs `npm run check:plugin`
-- Then the step exits 1 and prints, for each tracked path, `<path> is tracked: pull requests must not add the generated bundle; the release job builds it (ADR-0009)`
+- Then the step exits 1 and prints, for each tracked path, `<path> is tracked: pull requests must not add the generated bundle; the release job builds it (ADR-0010)`
 - Given a PR that tracks no bundle copy but has them on disk from `npm run build:plugin`
 - When CI's `quality` job runs `npm run check:plugin`
 - Then the step exits 0
@@ -112,9 +112,9 @@ Authorisation (RBAC), per resource:
 
 | Resource                                 | Who may write it                                                 | Enforced by                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| Committed bundle copies (`release` only) | `scripts/publish-release.js` in `release.yml`, as `GITHUB_TOKEN` | FR-5 check on `main`; a ruleset on `release` (ADR-0009)     |
+| Committed bundle copies (`release` only) | `scripts/publish-release.js` in `release.yml`, as `GITHUB_TOKEN` | FR-5 check on `main`; a ruleset on `release` (ADR-0010)     |
 | `main`                                   | maintainers, through a merged PR                                 | branch protection (unchanged)                               |
-| `release` branch                         | GitHub Actions only, no force-push, no deletion                  | `git push` without force; a ruleset on `release` (ADR-0009) |
+| `release` branch                         | GitHub Actions only, no force-push, no deletion                  | `git push` without force; a ruleset on `release` (ADR-0010) |
 | `vX.Y.Z` tags and GitHub Releases        | `release.yml` with `contents: write`                             | job permissions (unchanged)                                 |
 | CI jobs that build the fresh bundle      | read-only: `permissions: contents: read`                         | workflow-level `permissions` block                          |
 
