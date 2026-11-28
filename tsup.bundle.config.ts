@@ -8,7 +8,8 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 /**
  * The CLI as one dependency-free file (`dist-bundle/sentinel.mjs`). `scripts/build-plugin.js`
  * copies it into every skill folder so a skill can run `node scripts/sentinel.mjs` after a
- * plain `git clone` with no `npm install` (ADR-0006).
+ * plain `git clone` with no `npm install` (ADR-0006). Those copies are committed only on the
+ * `release` branch (ADR-0010).
  */
 export default defineConfig({
   entry: { sentinel: 'src/bin/sentinel.ts' },

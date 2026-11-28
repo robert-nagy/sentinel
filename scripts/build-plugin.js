@@ -1,10 +1,21 @@
-// Builds the plugin, or checks it (ADR-0006).
-//   node scripts/build-plugin.js                 rebuild bundle copies, manifests and schema
-//   node scripts/build-plugin.js --check         committed plugin is internally consistent (every PR)
-//   node scripts/build-plugin.js --verify-fresh  committed bundle equals a fresh build (release only)
+// Builds the plugin, or checks it (ADR-0006, ADR-0010).
+//   node scripts/build-plugin.js                 rebuild the bundle into every skill (git-ignored),
+//                                                stamp versions, write derived manifests and schema
+//   node scripts/build-plugin.js --check         plugin is consistent with a fresh build of src/,
+//                                                and git tracks no bundle copy (every PR)
+//   node scripts/build-plugin.js --verify-fresh  in a checkout of the release branch: HEAD is a
+//                                                commit of origin/main plus only the bundle
+//                                                copies, and they equal a fresh build
 import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
-import { buildPlugin, checkConsistency, verifyFresh } from './plugin-lib.js';
+import {
+  buildBundle,
+  buildPlugin,
+  checkConsistency,
+  checkNoTrackedBundle,
+  checkReleaseCommit,
+  verifyFresh,
+} from './plugin-lib.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const flag = process.argv[2];
@@ -13,7 +24,10 @@ if (flag === undefined) {
   buildPlugin(root);
   process.stdout.write('plugin built\n');
 } else if (flag === '--check' || flag === '--verify-fresh') {
-  const problems = flag === '--check' ? checkConsistency(root) : verifyFresh(root);
+  const problems =
+    flag === '--check'
+      ? [...checkNoTrackedBundle(root), ...checkConsistency(root, buildBundle(root))]
+      : [...checkReleaseCommit(root), ...verifyFresh(root)];
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`- ${problem}\n`);
     process.exitCode = 1;

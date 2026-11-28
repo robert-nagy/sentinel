@@ -23,7 +23,9 @@ already use does the reasoning. sentinel provides the workflows as Agent Skills
 ([ADR-0003](docs/adr/0003-skills-as-canonical-workflows.md)), plus a CLI whose commands enforce
 the rules in code: quality thresholds, retry caps, branch naming, never pushing to the default
 branch. The CLI is bundled inside each skill as `scripts/sentinel.mjs`, so installing the plugin
-is the whole setup ([ADR-0006](docs/adr/0006-marketplace-distribution.md)).
+is the whole setup ([ADR-0006](docs/adr/0006-marketplace-distribution.md)). Installs come from
+the `release` branch, which holds the last release with its bundle
+([ADR-0010](docs/adr/0010-bundle-out-of-feature-prs.md)).
 
 ## Requirements
 
@@ -39,12 +41,15 @@ already has (an MCP server or CLI for GitHub, Jira, Linear, Azure DevOps…). Se
 
 This repository is a plugin marketplace. Add it in your tool, then install the `sentinel` plugin.
 
-| Tool              | How                                                                                                                     |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Claude Code       | `/plugin marketplace add robert-nagy/sentinel`, then `/plugin install sentinel@robert-nagy`                             |
-| Codex             | `codex plugin marketplace add robert-nagy/sentinel`, then install `sentinel` from the plugin list                       |
-| VS Code / Copilot | add `robert-nagy/sentinel` under the `chat.plugins.marketplaces` setting, or run _Chat: Install Plugin from Source_     |
-| Cursor            | until sentinel is listed in Cursor's marketplace, copy or link `plugins/sentinel` to `~/.cursor/plugins/local/sentinel` |
+| Tool              | How                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code       | `/plugin marketplace add robert-nagy/sentinel`, then `/plugin install sentinel@robert-nagy`                                               |
+| Codex             | `codex plugin marketplace add robert-nagy/sentinel`, then install `sentinel` from the plugin list                                         |
+| VS Code / Copilot | add `robert-nagy/sentinel` under the `chat.plugins.marketplaces` setting, or run _Chat: Install Plugin from Source_                       |
+| Cursor            | until sentinel is listed in Cursor's marketplace, copy `plugins/sentinel` from the `release` branch to `~/.cursor/plugins/local/sentinel` |
+
+Only the `release` branch holds the bundled CLI: a Cursor team marketplace must track `release`,
+and a folder linked to a `main` checkout has no CLI.
 
 OpenCode, Claude Desktop and plain `.agents/skills` setups are not supported for now. The VS Code
 marketplace setting is experimental, and the plugin formats of all four tools are still moving.
@@ -368,8 +373,8 @@ Every command supports `--json`. Agents branch on the exit code:
 ## Using the CLI directly
 
 The plugin runs the CLI for you. To use it yourself, build from source (see
-[CONTRIBUTING](CONTRIBUTING.md)) and run `npm link`, or call a skill's bundle:
-`node plugins/sentinel/skills/sentinel-doctor/scripts/sentinel.mjs <command>`.
+[CONTRIBUTING](CONTRIBUTING.md)) and run `npm link`, or run `npm run build:plugin` and call a
+skill's bundle: `node plugins/sentinel/skills/sentinel-doctor/scripts/sentinel.mjs <command>`.
 
 ```sh
 sentinel doctor                      # check your environment

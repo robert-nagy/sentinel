@@ -1,7 +1,10 @@
 // M8 E2E: install the plugin from this repository's marketplaces the way the host tools do,
 // then run every skill's bundled CLI from the installed copy (ADR-0006).
 //
-// Needs no build: it exercises the committed bundle under plugins/sentinel/skills/*/scripts/.
+// `main` carries no bundle (ADR-0010): the catalogs point at the release branch, which holds
+// `main`'s files plus the bundle in every skill. The test stages that tree from this commit's
+// tracked files and a fresh bundle (test/global-setup.js, or SENTINEL_BUNDLE), so it checks the
+// code under test rather than the last release.
 // When the `claude` CLI is on PATH it also does a real `claude plugin install` into a
 // throwaway config dir; otherwise that part is skipped, unless SENTINEL_REQUIRE_CLAUDE=1 (CI).
 import { spawnSync } from 'node:child_process';
@@ -14,6 +17,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -24,9 +28,25 @@ import { runCommand } from '../../src/core/exec.js';
 // resolve() drops the trailing separator, which would break a quoted Windows argument.
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const PLUGIN = 'sentinel';
+const RELEASE_BRANCH = 'release';
+const bundlePath = process.env.SENTINEL_BUNDLE ?? join(root, 'dist-bundle', 'sentinel.mjs');
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
-const { version } = readJson(join(root, 'package.json')) as { version: string };
+const pkg = readJson(join(root, 'package.json')) as {
+  version: string;
+  repository: { url: string };
+};
+const { version } = pkg;
+const repoUrl = pkg.repository.url.replace(/^git\+/, '');
+
+/** The plugin folder of a `git-subdir` source, after checking it points at our release branch. */
+function gitSubdirPath(source: unknown): string {
+  const git = source as { source: string; url: string; path: string; ref: string };
+  expect(git.source).toBe('git-subdir');
+  expect(git.url).toBe(repoUrl);
+  expect(git.ref).toBe(RELEASE_BRANCH);
+  return git.path;
+}
 
 interface Marketplace {
   name: string;
@@ -45,17 +65,13 @@ const TOOLS: readonly Tool[] = [
   {
     tool: 'claude-code',
     catalog: '.claude-plugin/marketplace.json',
-    source: (source) => source as string,
+    source: gitSubdirPath,
     manifests: ['.claude-plugin/plugin.json'],
   },
   {
     tool: 'codex',
     catalog: '.agents/plugins/marketplace.json',
-    source: (source) => {
-      const local = source as { source: string; path: string };
-      expect(local.source).toBe('local');
-      return local.path;
-    },
+    source: gitSubdirPath,
     manifests: ['plugin.json', '.codex-plugin/plugin.json'],
   },
   {
@@ -91,7 +107,24 @@ function trackedFiles(relDir: string): string[] {
   return result.stdout.split('\0').filter((file) => file !== '');
 }
 
-/** Resolves the plugin from a catalog and copies its tracked files to `dest`. */
+/** Copies the plugin's tracked files under `relSource` to `dest`, plus the bundle in every skill. */
+function stagePlugin(relSource: string, dest: string): void {
+  expect(existsSync(bundlePath), `bundle not found: ${bundlePath}`).toBe(true);
+  const files = trackedFiles(relSource);
+  expect(files.length).toBeGreaterThan(0);
+  for (const file of files) {
+    const target = join(dest, file.slice(relSource.length + 1));
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(join(root, file), target);
+  }
+  for (const skill of skillsOf(dest)) {
+    const target = join(dest, 'skills', skill, 'scripts', 'sentinel.mjs');
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(bundlePath, target);
+  }
+}
+
+/** Resolves the plugin from a catalog and stages it at `dest` as the release branch holds it. */
 function installFromCatalog(tool: Tool, dest: string): string {
   const catalog = readJson(join(root, tool.catalog)) as Marketplace;
   const entry = catalog.plugins.find((plugin) => plugin.name === PLUGIN);
@@ -101,13 +134,7 @@ function installFromCatalog(tool: Tool, dest: string): string {
   // Plugin sources are relative to the marketplace root, which is the repository root.
   const relSource = tool.source(entry.source).replace(/^\.\//, '');
   expect(existsSync(join(root, relSource)), `${tool.catalog} source ${relSource}`).toBe(true);
-  const files = trackedFiles(relSource);
-  expect(files.length).toBeGreaterThan(0);
-  for (const file of files) {
-    const target = join(dest, file.slice(relSource.length + 1));
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(join(root, file), target);
-  }
+  stagePlugin(relSource, dest);
   return dest;
 }
 
@@ -221,30 +248,56 @@ describe.skipIf(!hasClaude)('plugin installed by Claude Code (claude CLI on PATH
     return result.stdout;
   };
 
+  // A local marketplace with the staged plugin: the real catalog points at the release branch
+  // on GitHub, which would install the last release instead of this commit.
+  const localMarketplace = join(tempRoot, 'marketplace');
+  const catalog = readJson(join(root, '.claude-plugin/marketplace.json')) as Marketplace;
+  const stageLocalMarketplace = () => {
+    const local = {
+      ...catalog,
+      plugins: catalog.plugins.map((entry) =>
+        entry.name === PLUGIN ? { ...entry, source: `./plugins/${PLUGIN}` } : entry,
+      ),
+    };
+    mkdirSync(join(localMarketplace, '.claude-plugin'), { recursive: true });
+    writeFileSync(
+      join(localMarketplace, '.claude-plugin', 'marketplace.json'),
+      `${JSON.stringify(local, null, 2)}\n`,
+    );
+    stagePlugin(
+      gitSubdirPath(catalog.plugins.find((p) => p.name === PLUGIN)?.source),
+      join(localMarketplace, 'plugins', PLUGIN),
+    );
+  };
+
   it('validates the marketplace and the plugin', () => {
     run('plugin', 'validate', root);
     run('plugin', 'validate', join(root, 'plugins', PLUGIN));
   });
 
-  it('installs from the local marketplace and every skill runs', { timeout: 300_000 }, async () => {
-    const { name: marketplace } = readJson(
-      join(root, '.claude-plugin/marketplace.json'),
-    ) as Marketplace;
-    run('plugin', 'marketplace', 'add', root);
-    run('plugin', 'install', `${PLUGIN}@${marketplace}`, '--scope', 'user');
+  it(
+    'installs from a local copy of the marketplace and every skill runs',
+    { timeout: 300_000 },
+    async () => {
+      stageLocalMarketplace();
+      run('plugin', 'validate', localMarketplace);
+      const { name: marketplace } = catalog;
+      run('plugin', 'marketplace', 'add', localMarketplace);
+      run('plugin', 'install', `${PLUGIN}@${marketplace}`, '--scope', 'user');
 
-    const installed = JSON.parse(run('plugin', 'list', '--json')) as {
-      id: string;
-      version: string;
-      installPath?: string;
-    }[];
-    const plugin = installed.find((entry) => entry.id === `${PLUGIN}@${marketplace}`);
-    expect(plugin?.version).toBe(version);
-    const installPath = plugin?.installPath;
-    if (installPath === undefined) throw new Error('claude plugin list reported no installPath');
-    const canonical = (path: string) =>
-      isWindows ? realpathSync.native(path).toLowerCase() : realpathSync.native(path);
-    expect(canonical(installPath).startsWith(canonical(tempRoot)), installPath).toBe(true);
-    await verifyInstalledPlugin(installPath, ['.claude-plugin/plugin.json']);
-  });
+      const installed = JSON.parse(run('plugin', 'list', '--json')) as {
+        id: string;
+        version: string;
+        installPath?: string;
+      }[];
+      const plugin = installed.find((entry) => entry.id === `${PLUGIN}@${marketplace}`);
+      expect(plugin?.version).toBe(version);
+      const installPath = plugin?.installPath;
+      if (installPath === undefined) throw new Error('claude plugin list reported no installPath');
+      const canonical = (path: string) =>
+        isWindows ? realpathSync.native(path).toLowerCase() : realpathSync.native(path);
+      expect(canonical(installPath).startsWith(canonical(tempRoot)), installPath).toBe(true);
+      await verifyInstalledPlugin(installPath, ['.claude-plugin/plugin.json']);
+    },
+  );
 });

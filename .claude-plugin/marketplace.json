@@ -1,13 +1,20 @@
 {
   "name": "robert-nagy",
-  "owner": { "name": "Robert Nagy" },
+  "owner": {
+    "name": "Robert Nagy"
+  },
   "metadata": {
     "description": "Agentic PDLC/SDLC governance: skills, guardrails and deterministic tooling for AI coding agents."
   },
   "plugins": [
     {
       "name": "sentinel",
-      "source": "./plugins/sentinel",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/robert-nagy/sentinel.git",
+        "path": "plugins/sentinel",
+        "ref": "release"
+      },
       "description": "PRD validation, RFCs, worktrees and PR babysitting for AI coding agents, backed by a deterministic CLI.",
       "category": "development",
       "keywords": ["sdlc", "pdlc", "prd", "worktrees", "agent-skills"]

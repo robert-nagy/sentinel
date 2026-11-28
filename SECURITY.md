@@ -25,8 +25,8 @@ In scope:
   state files).
 - The skills, the reviewer sub-agent and the guardrail rules, where a flaw would let an agent
   bypass a guardrail (pushing to the default branch, force-pushing, merging).
-- The release workflows and the committed bundle (for example a bundle that does not match the
-  source it claims to be built from).
+- The release workflows and the bundle on the `release` branch (for example a bundle that does
+  not match the source it claims to be built from).
 
 Out of scope:
 

@@ -342,8 +342,8 @@ const PINNED_ACTIONS = {
  * checks out the pull request: `learn verify` reads the changed files through the API.
  *
  * `source: 'release'` downloads the sentinel bundle at a pinned release tag (for repositories
- * that use sentinel); `source: 'checkout'` runs the bundle from the base branch checkout (for
- * sentinel's own repository, which carries it).
+ * that use sentinel); `source: 'checkout'` runs the bundle from a checkout of sentinel's
+ * `release` branch (for sentinel's own repository, whose `main` carries no bundle, ADR-0010).
  */
 export function renderLearnVerifyWorkflow(
   version: string,
@@ -362,9 +362,10 @@ export function renderLearnVerifyWorkflow(
           `        run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/sentinel.mjs" "https://raw.githubusercontent.com/${SENTINEL_REPO}/${ref}/${BUNDLE_PATH}"`,
         ]
       : [
-          '      # The base branch, never the pull request: pull_request_target checks out the base.',
+          '      # The released bundle from the release branch, never the pull request (ADR-0010).',
           `      - uses: ${PINNED_ACTIONS.checkout}`,
           '        with:',
+          '          ref: release',
           '          persist-credentials: false',
           `      - run: cp ${BUNDLE_PATH} "$RUNNER_TEMP/sentinel.mjs"`,
         ];

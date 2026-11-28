@@ -1,0 +1,32 @@
+name: Release verify
+
+# Fails if the release branch differs from the main commit it was built from in anything but
+# the bundle copies, or if a copy differs from a fresh build of `src/` (ADR-0010, decision 6).
+# Anyone can repeat this check: check out a vX.Y.Z tag, run `npm ci` and
+# `node scripts/build-plugin.js --verify-fresh`.
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Bundle matches source
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: the check compares HEAD with its commit on origin/main. A manual run from
+      # main (the default) checks the release branch; a tag can be picked instead.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'release' || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-plugin.js --verify-fresh

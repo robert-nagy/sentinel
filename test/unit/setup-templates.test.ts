@@ -194,6 +194,8 @@ describe('renderLearnVerifyWorkflow', () => {
     expect(text).not.toMatch(/uses: [^\s]+@v\d/);
     expect(text).not.toMatch(/ref:\s*\$\{\{\s*github\.event\.pull_request\.head/);
     expect(text).toContain('persist-credentials: false');
+    // sentinel's own main carries no bundle; the released one is on the release branch.
+    expect(text).toContain('          ref: release\n');
     expect(text).toContain('learn verify --pr "$PR" --sha "$HEAD_SHA"');
     expect(text).toContain('HEAD_SHA: ${{ github.event.pull_request.head.sha }}');
   });
