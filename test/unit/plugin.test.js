@@ -285,6 +285,17 @@ describe('release commit', () => {
       ]);
     });
 
+    it('names an extra file whose name only looks like the bundle', () => {
+      const extra = `plugins/sentinel/skills/one/scripts/${BUNDLE_NAME.replace('.', '-')}`;
+      git('checkout', '-q', build(main));
+      write(extra, 'not the bundle\n');
+      git('add', extra);
+      git('commit', '-q', '--amend', '--no-edit');
+      expect(checkReleaseCommit(root, { mainRef: main })).toEqual([
+        expect.stringContaining(`${extra} differs from`),
+      ]);
+    });
+
     it('flags a release commit built from a commit that is not on main', () => {
       write('notes.txt', 'unmerged\n');
       git('add', '-A');

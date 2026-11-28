@@ -383,7 +383,8 @@ export function checkReleaseCommit(root, { commit = 'HEAD', mainRef = 'origin/ma
   if (!isAncestor(root, source, mainRef)) {
     return [`${commit} was not built from a commit of ${mainRef}`];
   }
-  const bundles = new RegExp(`^${PLUGIN_DIR}/skills/[^/]+/scripts/${BUNDLE_NAME}$`);
+  const name = BUNDLE_NAME.replaceAll('.', '\\.');
+  const bundles = new RegExp(`^${PLUGIN_DIR}/skills/[^/]+/scripts/${name}$`);
   return git(root, ['diff', '--name-only', '--no-renames', '-z', source, commit])
     .split('\0')
     .filter((path) => path !== '' && !bundles.test(path))
