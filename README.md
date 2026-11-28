@@ -48,6 +48,9 @@ This repository is a plugin marketplace. Add it in your tool, then install the `
 | VS Code / Copilot | add `robert-nagy/sentinel` under the `chat.plugins.marketplaces` setting, or run _Chat: Install Plugin from Source_                       |
 | Cursor            | until sentinel is listed in Cursor's marketplace, copy `plugins/sentinel` from the `release` branch to `~/.cursor/plugins/local/sentinel` |
 
+Only the `release` branch holds the bundled CLI: a Cursor team marketplace must track `release`,
+and a folder linked to a `main` checkout has no CLI.
+
 OpenCode, Claude Desktop and plain `.agents/skills` setups are not supported for now. The VS Code
 marketplace setting is experimental, and the plugin formats of all four tools are still moving.
 

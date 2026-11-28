@@ -39,9 +39,9 @@ On merge to `main` the Release workflow opens a "chore: version packages" PR; me
   deterministic code and tests, not in prompt text alone.
 - Core logic takes its file system, process runner and clock as injectable dependencies so tests
   need no real GitHub. Unit tests live in `test/unit`; `test/e2e` runs the built CLI and, in
-  `plugin-install.test.ts`, installs the plugin from each marketplace catalog and runs every skill's
-  committed bundle (it also does a real `claude plugin install` into a throwaway config dir when the
-  `claude` CLI is on PATH).
+  `plugin-install.test.ts`, stages the plugin from each marketplace catalog as the `release` branch
+  would hold it and runs every skill's bundle, built from the commit under test (it also does a real
+  `claude plugin install` into a throwaway config dir when the `claude` CLI is on PATH).
 - Exit codes are part of the contract: see the table in the [README](README.md#exit-codes).
 
 ## The plugin and its bundle
@@ -75,12 +75,10 @@ again.
 
 ## Core PRs and skill PRs
 
-Split work by whether it touches the bundle ([sequencing in the plan](docs/PLAN.md)):
-
-- **Core PRs** (code and tests, no skill) never touch the bundle, so several can be open and merge
-  in any order.
-- **Skill PRs** add or change a `SKILL.md` and rebuild the bundle, so they merge one at a time.
-  A skill ships in the same milestone as the CLI command it calls.
+No PR carries the bundle, so core PRs (code and tests, no skill) and skill PRs (a new or changed
+`SKILL.md`) can be open together and merge in any order
+([sequencing in the plan](docs/PLAN.md)). A skill ships in the same milestone as the CLI command
+it calls.
 
 ## Skills
 

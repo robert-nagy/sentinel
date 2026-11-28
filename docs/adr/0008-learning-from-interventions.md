@@ -278,7 +278,8 @@ Where the implementation is more specific than, or departs from, the decisions a
   runs and shared CI runners on Linux and macOS; on Windows, where file system calls are much
   slower and nothing was measured, it reports the timings without asserting them.
 - **Gate 2 in sentinel's own repository** runs the bundle from the base branch checkout instead of
-  downloading a release. Other repositories download the bundle from the **commit** the release
+  downloading a release. _(Amended by [ADR-0009](0009-bundle-out-of-feature-prs.md): from a
+  checkout of the `release` branch, because `main` carries no bundle.)_ Other repositories download the bundle from the **commit** the release
   tag points to, resolved by `setup --learn-verify` (a tag can be moved, a commit cannot); when
   the commit cannot be resolved it falls back to the tag and says so.
 - **Gate 2 hardening** (from two reviews of the M10 PR):

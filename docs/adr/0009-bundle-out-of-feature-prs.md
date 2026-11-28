@@ -91,6 +91,8 @@ Adopt **option C**, with option A's fresh-bundle checks on PRs:
    and the `main` commit, so the push is always a fast-forward and never a force-push. It then
    creates the GitHub Release, which creates the tag `vX.Y.Z` on that commit, so the tag path
    that users' `sentinel-lessons.yml` downloads stays valid. It does nothing when the tag exists.
+   It refuses a commit that is not on `main`, and a commit that lacks the one `release` was built
+   from, so an old or unmerged run cannot publish; the workflow step runs only on `main`.
 5. **Catalogs point at `release`.** The hand-written `.claude-plugin/marketplace.json` uses a
    `git-subdir` source (`url` = this repository, `path` = `plugins/sentinel`,
    `ref` = `release`). The generator derives the same for Codex. Cursor keeps a relative source:

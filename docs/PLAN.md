@@ -332,8 +332,8 @@ What the plugin contains:
 Packaging mechanics (`scripts/build-plugin.js`):
 
 - Reads the two hand-written Claude files and `package.json`'s version; writes the bundle copies, the derived manifests and `schema/config.json`.
-- Runs only in the changesets version PR, so `main` always holds the bundle of the last release and feature PRs carry no generated diffs.
-- `--check` regenerates into memory and fails on any difference; CI runs it on every PR.
+- The bundle copies are git-ignored on `main`, so no PR carries them. The release job builds them and commits them to the `release` branch (ADR-0009).
+- `--check` builds the bundle, checks the plugin against it and fails when git tracks a copy; CI runs it on every PR.
 
 Repo-level guardrails are not something a plugin can install, so `sentinel-setup` writes them with `sentinel guardrails write`: a block in `AGENTS.md` carrying a `sentinel:managed v<version>` marker (re-runs replace only that block), plus an `@AGENTS.md` pointer in `CLAUDE.md` when that file exists, because Claude Code ignores `AGENTS.md` otherwise.
 
@@ -555,12 +555,12 @@ flowchart LR
 
 **Why the split.** A skill may only name CLI commands that exist in a fresh build of `src/`, and no PR carries the bundle (ADR-0009, which replaced ADR-0006's rule that skill PRs rebuild it). So neither _core_ PRs nor _skill_ PRs touch the 1 MB bundle copies. After any merge, a conflict in a generated manifest is resolved by re-running `npm run build:plugin`.
 
-| Shared file                               | Parallel-PR risk                                  | Handling                                    |
-| ----------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
-| `src/cli/index.ts`, `src/index.ts`        | one added line each; trivial conflicts            | rebase before merge                         |
-| `docs/PLAN.md` checkboxes                 | trivial conflicts                                 | tick in the PR that does the work           |
-| `plugins/sentinel/skills/*/scripts/*.mjs` | every skill PR changes all copies; real conflicts | skill PRs sequential; resolve by rebuilding |
-| `.changeset/*.md`                         | none (one file per PR)                            | —                                           |
+| Shared file                               | Parallel-PR risk                          | Handling                          |
+| ----------------------------------------- | ----------------------------------------- | --------------------------------- |
+| `src/cli/index.ts`, `src/index.ts`        | one added line each; trivial conflicts    | rebase before merge               |
+| `docs/PLAN.md` checkboxes                 | trivial conflicts                         | tick in the PR that does the work |
+| `plugins/sentinel/skills/*/scripts/*.mjs` | none: no PR carries the bundle (ADR-0009) | —                                 |
+| `.changeset/*.md`                         | none (one file per PR)                    | —                                 |
 
 **Recommended: two lanes** (the limit is review and merge bandwidth, not typing).
 
@@ -623,7 +623,7 @@ Coverage gate: 85% lines on `src/core`.
 | Q18 | _(2026-11-09)_ **No npm.** Distribution is a **plugin marketplace in this repo**, Claude Code format as the source of truth (ADR-0006). Supersedes Q8 and Q16.                                                                                                                                                                       |
 | Q19 | _(2026-11-09)_ Other tools get **thin generated manifests** (Agent Plugins 1.0 `plugin.json`, Codex and Cursor catalogs); CI fails on drift.                                                                                                                                                                                         |
 | Q20 | _(2026-11-09)_ The CLI is **bundled into one file and copied into every skill** (`scripts/sentinel.mjs`); skills call it by relative path.                                                                                                                                                                                           |
-| Q21 | _(2026-11-09)_ The bundle is **committed on `main`**, regenerated only by the version PR.                                                                                                                                                                                                                                            |
+| Q21 | _(2026-11-09)_ The bundle is **committed on `main`**, regenerated only by the version PR. Superseded 2026-11-28 (ADR-0009): committed only on the `release` branch, by the release job.                                                                                                                                              |
 | Q22 | _(2026-11-09)_ **Changesets stay** for versions and the changelog; release = git tag + GitHub Release.                                                                                                                                                                                                                               |
 | Q23 | _(2026-11-09)_ **`sentinel init` and the adapters are dropped**; `sentinel-setup` writes the `AGENTS.md` guardrail block and the config. Supersedes Q10.                                                                                                                                                                             |
 | Q24 | _(2026-11-09)_ Supported tools: **Claude Code, VS Code / Copilot, Codex, Cursor**. OpenCode, generic `.agents` and Claude Desktop are dropped for now.                                                                                                                                                                               |
@@ -660,19 +660,19 @@ Unverified facts to re-check before implementing ADR-0006:
 
 ## 12. Risks
 
-| Risk                                               | Mitigation                                                                                                                          |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Tool formats keep changing                         | Four small manifests from one generator; ADR-0006 with sources; a per-tool install smoke test before each release                   |
-| Agents ignore skill instructions                   | Enforcement lives in CLI/MCP (exit codes, state, caps); guardrails repeated in AGENTS.md and the Cursor plugin's always-on rule     |
-| Babysitter makes things worse                      | Attempt caps, signature dedupe, flaky re-run, give-up comment, never force-push                                                     |
-| Mining floods trackers                             | Draft + approval + dedupe (agent lists candidates, `issue duplicates` ranks them in code)                                           |
-| A bad or planted lesson misleads later runs        | Only the user and CI create lessons; size caps, secret scan, shown as data below the guardrails, reviewed in the PR diff (ADR-0008) |
-| Issues too thin for the PRD agent                  | Standard format checked by `issue lint` before filing; `sentinel-prd` maps sections instead of guessing (ADR-0007)                  |
-| Secrets or personal data leak through attachments  | Secret patterns block text attachments; the approval stop shows every attachment; images are never uploaded without that stop       |
-| Agent files issues in the wrong tracker            | Coded resolution rule; `ask` on any ambiguity; decision saved to the repo config so every teammate gets the same answer             |
-| Windows paths / long paths / CRLF                  | 3-OS CI; `path` APIs only; `.gitattributes`; `doctor` checks `core.longpaths`                                                       |
-| Tracker connector missing or broken                | `issue resolve` reports `unavailable` with the configured tracker; the local tracker keeps work moving                              |
-| Skills on `main` run ahead of the committed bundle | A lint test checks every CLI command a skill mentions against the committed bundle; such a PR rebuilds the bundle itself            |
-| Generated manifests or bundle copies drift         | One generator; CI regenerates and fails on any diff                                                                                 |
-| Cursor has no self-serve git install               | Submit to Cursor's marketplace; document team-marketplace and local-folder installs until it is listed                              |
-| A host tool cannot run `node`                      | Node ≥ 22 is a documented requirement; `doctor` reports it; the MCP server (deferred) is the route for shell-less hosts             |
+| Risk                                              | Mitigation                                                                                                                                                      |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool formats keep changing                        | Four small manifests from one generator; ADR-0006 with sources; a per-tool install smoke test before each release                                               |
+| Agents ignore skill instructions                  | Enforcement lives in CLI/MCP (exit codes, state, caps); guardrails repeated in AGENTS.md and the Cursor plugin's always-on rule                                 |
+| Babysitter makes things worse                     | Attempt caps, signature dedupe, flaky re-run, give-up comment, never force-push                                                                                 |
+| Mining floods trackers                            | Draft + approval + dedupe (agent lists candidates, `issue duplicates` ranks them in code)                                                                       |
+| A bad or planted lesson misleads later runs       | Only the user and CI create lessons; size caps, secret scan, shown as data below the guardrails, reviewed in the PR diff (ADR-0008)                             |
+| Issues too thin for the PRD agent                 | Standard format checked by `issue lint` before filing; `sentinel-prd` maps sections instead of guessing (ADR-0007)                                              |
+| Secrets or personal data leak through attachments | Secret patterns block text attachments; the approval stop shows every attachment; images are never uploaded without that stop                                   |
+| Agent files issues in the wrong tracker           | Coded resolution rule; `ask` on any ambiguity; decision saved to the repo config so every teammate gets the same answer                                         |
+| Windows paths / long paths / CRLF                 | 3-OS CI; `path` APIs only; `.gitattributes`; `doctor` checks `core.longpaths`                                                                                   |
+| Tracker connector missing or broken               | `issue resolve` reports `unavailable` with the configured tracker; the local tracker keeps work moving                                                          |
+| Skills on `main` run ahead of the released bundle | Installs come from the `release` branch, which holds skills and bundle from one commit; a lint test checks every command a skill mentions against a fresh build |
+| Generated manifests or bundle copies drift        | One generator; CI fails on manifest drift and on a tracked copy; `release-verify.yml` compares the released copies                                              |
+| Cursor has no self-serve git install              | Submit to Cursor's marketplace; document team-marketplace and local-folder installs until it is listed                                                          |
+| A host tool cannot run `node`                     | Node ≥ 22 is a documented requirement; `doctor` reports it; the MCP server (deferred) is the route for shell-less hosts                                         |
