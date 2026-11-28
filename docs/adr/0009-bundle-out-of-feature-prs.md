@@ -100,8 +100,10 @@ Adopt **option C**, with option A's fresh-bundle checks on PRs:
    repository and tracks one branch, and the `release` tree holds the plugin at that relative
    path. Cursor users track `release`, or copy `plugins/sentinel` from a checkout of it.
 6. **Anyone can rebuild the bundle and check it.** `.github/workflows/release-verify.yml`
-   rebuilds the bundle from the `src/` of `release` and fails when its sha256 differs from any
-   committed copy (`build-plugin.js --verify-fresh`). Pushes made with `GITHUB_TOKEN` start no
+   fails when the `release` commit differs from the `main` commit it was built from in anything
+   but the bundle copies, or when a copy differs from a fresh build of its `src/`
+   (`build-plugin.js --verify-fresh`). The check runs the scripts of that commit, so it catches
+   mistakes and drift; who may push to `release` is what the ruleset restricts. Pushes made with `GITHUB_TOKEN` start no
    workflows, so `release.yml` dispatches it after each release.
 7. **`sentinel-lessons.yml` reads `origin/release`.** For sentinel's own repository, the
    workflow takes the bundle from the `release` branch instead of the `main` checkout.

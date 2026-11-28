@@ -66,6 +66,13 @@ Cursor users with a linked folder or a team marketplace must switch to `release`
 
 **F8.** Fix the file name in the comment.
 
+**Found by review round 2.**
+
+- `--verify-fresh` also checks that the `release` commit differs from its `main` commit only in
+  the bundle copies.
+- `publish-release.js` exits 2 on an unknown option, and treats npm's own `--dry-run` as a dry
+  run, so a mistyped flag cannot publish.
+
 ## API changes
 
 - `scripts/publish-release.js` keeps its flags and output. It gains two refusals (above).

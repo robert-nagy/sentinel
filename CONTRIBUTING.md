@@ -61,8 +61,8 @@ by cloning git without a build step, so the bundle has to be committed, but only
   in about half a second), so nothing needs rebuilding by hand.
 - **Releases build the bundle.** After the changesets version PR merges, `release.yml` runs
   `scripts/publish-release.js`. It commits `main`'s files plus the bundle to `release` and tags
-  that commit `vX.Y.Z`. `release-verify.yml` then rebuilds the bundle from that commit and fails
-  if it differs.
+  that commit `vX.Y.Z`. `release-verify.yml` then fails if that commit differs from its `main`
+  commit in anything but the bundle, or if the bundle differs from a fresh build.
 - **Hand-written vs generated.** `.claude-plugin/marketplace.json` and
   `plugins/sentinel/.claude-plugin/plugin.json` are written by hand. The Codex, Cursor and Agent
   Plugins manifests and `schema/config.json` are generated; do not edit them.
