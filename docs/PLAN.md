@@ -123,7 +123,7 @@ sentinel/
 ├── LICENSE (MIT) · package.json (private) · tsconfig.json · tsup.config.ts · README.md
 ```
 
-`scripts/sentinel.mjs` in each skill is the same file: a single-file build of `src/`, written by `scripts/build-plugin.js` in the version PR.
+`scripts/sentinel.mjs` in each skill is the same file: a single-file build of `src/`, written by `scripts/build-plugin.js`. It is git-ignored on `main` and committed only on the `release` branch by the release job (ADR-0009).
 
 ---
 
@@ -553,7 +553,7 @@ flowchart LR
   M10b --> M10c["M10c: sentinel-learn-pr, CodeHost reads, learn suggest"]
 ```
 
-**Why the split.** A skill may only name CLI commands that exist in the committed bundle, and the bundle changes only in the version PR or in a PR whose skills need a new command (ADR-0006). So _core_ PRs (code, tests, no skill) never touch the 1 MB bundle copies and merge freely in parallel. _Skill_ PRs rebuild the bundle, so they are merged one at a time; after any merge, a conflict in a generated file is resolved by re-running `npm run build:plugin`.
+**Why the split.** A skill may only name CLI commands that exist in a fresh build of `src/`, and no PR carries the bundle (ADR-0009, which replaced ADR-0006's rule that skill PRs rebuild it). So neither _core_ PRs nor _skill_ PRs touch the 1 MB bundle copies. After any merge, a conflict in a generated manifest is resolved by re-running `npm run build:plugin`.
 
 | Shared file                               | Parallel-PR risk                                  | Handling                                    |
 | ----------------------------------------- | ------------------------------------------------- | ------------------------------------------- |

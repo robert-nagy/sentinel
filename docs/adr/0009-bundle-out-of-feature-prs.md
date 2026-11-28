@@ -1,6 +1,6 @@
 # ADR-0009: Keep the generated bundle out of pull requests
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-28, option C with D; implemented in PR #47)
 - **Date:** 2026-11-28
 - **Issue:** [#45](https://github.com/robert-nagy/sentinel/issues/45)
 - **PRD:** [bundle-out-of-feature-prs](../prd/bundle-out-of-feature-prs.md)
@@ -70,7 +70,7 @@ Rejected:
   `gh pr diff` and `git diff` still show every line.
 - **E** needs either a bypass of branch protection or a human merge per feature PR.
 
-## Decision (proposed)
+## Decision
 
 Adopt **option C**, with option A's fresh-bundle checks on PRs:
 
@@ -81,30 +81,40 @@ Adopt **option C**, with option A's fresh-bundle checks on PRs:
    `test/e2e/plugin-install.test.ts` build `dist-bundle/sentinel.mjs`, or take it from
    `SENTINEL_BUNDLE`, and copy it into the plugin copy they test. A skill that names a command
    `src/` lacks still fails the PR (PRD FR-4).
-3. **Feature PRs cannot add the bundle back.** A CI step fails any PR that adds a path matching
-   the bundle glob (PRD FR-5). Since no PR should ever carry the bundle under option C, the
-   version PR gets no exemption.
-4. **The release job publishes to `release`.** After the version PR merges, `release.yml`
-   builds the plugin from `main`. It commits the tree of `main` plus the 10 bundle copies to the
-   `release` branch, always as a fast-forward and never a force-push, and tags that commit
-   `vX.Y.Z`. The tag path that users' `sentinel-lessons.yml` downloads stays valid.
+3. **Pull requests cannot add the bundle back.** `npm run check:plugin`, which runs in CI's
+   `quality` job on every PR, fails when git tracks any path matching
+   `plugins/*/skills/*/scripts/sentinel.mjs`, and names each one (PRD FR-5). Under option C no
+   PR carries the bundle, so the version PR gets no exemption, and the check needs no PR input.
+4. **The release job publishes to `release`.** After the version PR merges, `release.yml` runs
+   `scripts/publish-release.js`. It builds the plugin from `main` and commits the tree of `main`
+   plus the 10 bundle copies to the `release` branch. Its parents are the current `release` head
+   and the `main` commit, so the push is always a fast-forward and never a force-push. It then
+   creates the GitHub Release, which creates the tag `vX.Y.Z` on that commit, so the tag path
+   that users' `sentinel-lessons.yml` downloads stays valid. It does nothing when the tag exists.
 5. **Catalogs point at `release`.** The hand-written `.claude-plugin/marketplace.json` uses a
    `git-subdir` source (`url` = this repository, `path` = `plugins/sentinel`,
-   `ref` = `release`). The generator derives the same for Codex. Cursor keeps a relative source
-   until its git-source support is verified. Cursor users install from a local checkout of
-   `release`, as ADR-0006 already describes for its team or local-folder path.
-6. **Anyone can rebuild the bundle and check it.** A workflow on push to `release` rebuilds the
-   bundle from that commit's `src/` and fails when its sha256 differs from the committed copies
-   (`build-plugin.js --verify-fresh`).
+   `ref` = `release`). The generator derives the same for Codex. Cursor keeps a relative source:
+   its catalog's git source types are unverified, but a Cursor team marketplace imports a
+   repository and tracks one branch, and the `release` tree holds the plugin at that relative
+   path. Cursor users track `release`, or copy `plugins/sentinel` from a checkout of it.
+6. **Anyone can rebuild the bundle and check it.** `.github/workflows/release-verify.yml`
+   rebuilds the bundle from the `src/` of `release` and fails when its sha256 differs from any
+   committed copy (`build-plugin.js --verify-fresh`). Pushes made with `GITHUB_TOKEN` start no
+   workflows, so `release.yml` dispatches it after each release.
 7. **`sentinel-lessons.yml` reads `origin/release`.** For sentinel's own repository, the
    workflow takes the bundle from the `release` branch instead of the `main` checkout.
 
-**Interim step:** apply option D now. It is one line and helps until C ships, and it costs
-nothing afterwards.
+**Interim step:** option D, `linguist-generated=true -diff` on the bundle copies in
+`.gitattributes`. It collapsed the bundle until C shipped, and still keeps the `release`
+branch's diffs readable.
 
-**Fallback:** if the Cursor check in decision 5 shows that no Cursor install path can read
-`release`, fall back to A plus D. Accept the gap between merge and release, and keep it short
-by merging the version PR within 24 hours of a feature PR that adds a skill command.
+**Bootstrap:** the catalogs point at `release` from the moment this lands on `main`, before the
+first release is published from it. So `release` is created first, at the `v0.6.0` commit,
+whose tree already holds the bundle: `git push origin 'v0.6.0^{commit}:refs/heads/release'`.
+
+**Fallback:** if Cursor turns out to have no install path that can read `release`, fall back to
+A plus D for Cursor only. Keep its catalog's relative source on `main` and tell Cursor users to
+build the plugin locally.
 
 ## Consequences
 
@@ -124,8 +134,19 @@ by merging the version PR within 24 hours of a feature PR that adds a skill comm
 - The four existing catalogs and the plugin-install E2E change shape (relative path to
   `git-subdir`). The E2E rewrites the source to the local copy so that it tests the PR's code.
 
-## Open items before acceptance
+## Implementation notes (PR #47, 2026-11-28)
 
-- Verify Cursor's catalog source types (team marketplace and local folder).
-- Smoke-test `git-subdir` with `ref: release` in Claude Code, Codex and VS Code on a fork.
-- Decide whether `release` is a branch name we keep or `stable`.
+- The skill-command test now runs a fresh build (`test/global-setup.js`, 0.5 s) instead of a
+  committed copy. While checking FR-4 it turned out the old test could not fail: for an
+  unknown command, `sentinel <unknown> --help` prints the parent's help and exits 0. The test
+  now also checks that the help's first line is `Usage: sentinel <the chain>`.
+- The plugin-install E2E stages the plugin as `release` will hold it, from the commit's tracked
+  files and the fresh bundle. The Claude CLI part installs from a local copy of the catalog with
+  a relative source, so it tests the PR's code rather than the last release.
+
+## Open items
+
+- A ruleset on `release`: only GitHub Actions may push, with force-pushes and deletion blocked.
+- Smoke-test `git-subdir` with `ref: release` in Claude Code, Codex and VS Code after the first
+  release from `release`.
+- Verify Cursor's catalog source types once its reference page is reachable.
