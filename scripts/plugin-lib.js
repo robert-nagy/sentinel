@@ -366,6 +366,31 @@ export function isAncestor(root, ancestor, commit) {
 }
 
 /**
+ * The `main` commit `commit` on the release branch was built from: `commit` itself while it is
+ * a commit of `mainRef` (the bootstrap), otherwise its last parent.
+ */
+export function releaseSource(root, commit, mainRef) {
+  if (isAncestor(root, commit, mainRef)) return commit;
+  return git(root, ['rev-list', '--parents', '-n', '1', commit]).split(' ').at(-1);
+}
+
+/**
+ * Problems with where a release commit comes from: it must be built from a commit of `mainRef`
+ * and differ from it only in the bundle copies. Needs the full git history.
+ */
+export function checkReleaseCommit(root, { commit = 'HEAD', mainRef = 'origin/main' } = {}) {
+  const source = releaseSource(root, commit, mainRef);
+  if (!isAncestor(root, source, mainRef)) {
+    return [`${commit} was not built from a commit of ${mainRef}`];
+  }
+  const bundles = new RegExp(`^${PLUGIN_DIR}/skills/[^/]+/scripts/${BUNDLE_NAME}$`);
+  return git(root, ['diff', '--name-only', '--no-renames', '-z', source, commit])
+    .split('\0')
+    .filter((path) => path !== '' && !bundles.test(path))
+    .map((path) => `${path} differs from ${source}, the ${mainRef} commit it was built from`);
+}
+
+/**
  * The release commit for `tree`. Its parents make it a fast-forward of `releaseHead` (when
  * there is one) and keep `mainCommit` in its history, so the branch never needs a force-push.
  */

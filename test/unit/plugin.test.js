@@ -10,6 +10,7 @@ import {
   RELEASE_BRANCH,
   checkConsistency,
   checkNoTrackedBundle,
+  checkReleaseCommit,
   deriveCodexMarketplace,
   deriveCursorMarketplace,
   releaseCommit,
@@ -256,6 +257,43 @@ describe('release commit', () => {
     expect(git('log', '--format=%P', '-1', second)).toBe(`${first} ${main2}`);
     expect(() => git('merge-base', '--is-ancestor', first, second)).not.toThrow();
     expect(() => git('merge-base', '--is-ancestor', main2, second)).not.toThrow();
+  });
+
+  describe('checkReleaseCommit', () => {
+    const build = (mainCommit) =>
+      releaseCommit(root, {
+        tree: releaseTree(root, mainCommit, bundle),
+        mainCommit,
+        releaseHead: undefined,
+        message: 'release v1.0.0',
+      });
+
+    it('accepts a release commit that only adds the bundle to a main commit', () => {
+      expect(checkReleaseCommit(root, { commit: build(main), mainRef: main })).toEqual([]);
+    });
+
+    it('accepts the bootstrap, where release is a main commit itself', () => {
+      expect(checkReleaseCommit(root, { commit: main, mainRef: main })).toEqual([]);
+    });
+
+    it('names a file that differs from the main commit it was built from', () => {
+      git('checkout', '-q', build(main));
+      write('plugins/sentinel/skills/one/SKILL.md', 'changed\n');
+      git('commit', '-q', '-a', '--amend', '--no-edit');
+      expect(checkReleaseCommit(root, { mainRef: main })).toEqual([
+        expect.stringContaining('plugins/sentinel/skills/one/SKILL.md differs from'),
+      ]);
+    });
+
+    it('flags a release commit built from a commit that is not on main', () => {
+      write('notes.txt', 'unmerged\n');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'unmerged');
+      const commit = build(git('rev-parse', 'HEAD'));
+      expect(checkReleaseCommit(root, { commit, mainRef: main })).toEqual([
+        `${commit} was not built from a commit of ${main}`,
+      ]);
+    });
   });
 
   it('uses main as the only parent when the release head is already in its history', () => {

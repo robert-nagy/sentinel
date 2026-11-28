@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUNDLE_NAME, toJsonText } from '../../scripts/plugin-lib.js';
-import { publishRelease, releaseNotes } from '../../scripts/publish-lib.js';
+import { publishOptions, publishRelease, releaseNotes } from '../../scripts/publish-lib.js';
 import { GIT_IDENTITY, REPO_URL, pluginFixture } from '../helpers/plugin-fixture.js';
 
 const CHANGELOG = '# p\n\n## 1.0.0\n\n- New thing.\n\n## 0.9.0\n\n- Old thing.\n';
@@ -144,6 +144,24 @@ describe('publishRelease', () => {
     expect(log).toHaveBeenCalledWith('dry run: nothing pushed');
     expect(onOrigin('refs/heads/release')).toBe('');
     expect(createRelease).not.toHaveBeenCalled();
+  });
+});
+
+describe('publishOptions', () => {
+  it('publishes with no argument', () => {
+    expect(publishOptions([], {})).toEqual({ dryRun: false });
+  });
+
+  it('takes --dry-run', () => {
+    expect(publishOptions(['--dry-run'], {})).toEqual({ dryRun: true });
+  });
+
+  it('treats `npm run release --dry-run`, whose flag npm keeps, as a dry run', () => {
+    expect(publishOptions([], { npm_config_dry_run: 'true' })).toEqual({ dryRun: true });
+  });
+
+  it.each(['--dryrun', '-n', 'extra'])('refuses %s instead of publishing', (arg) => {
+    expect(() => publishOptions(['--dry-run', arg], {})).toThrow(`unknown option ${arg}`);
   });
 });
 

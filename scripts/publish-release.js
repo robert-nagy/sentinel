@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
-import { publishRelease } from './publish-lib.js';
+import { publishOptions, publishRelease } from './publish-lib.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -26,10 +26,18 @@ function output(name, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
 }
 
+let options;
+try {
+  options = publishOptions(process.argv.slice(2), process.env);
+} catch (error) {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+
 try {
   const { released, commit } = publishRelease(root, {
+    ...options,
     createRelease,
-    dryRun: process.argv.includes('--dry-run'),
     log: (message) => process.stdout.write(`${message}\n`),
   });
   output('released', released);

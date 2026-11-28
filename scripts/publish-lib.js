@@ -10,6 +10,7 @@ import {
   isAncestor,
   readJson,
   releaseCommit,
+  releaseSource,
   releaseTree,
 } from './plugin-lib.js';
 
@@ -29,21 +30,23 @@ export function releaseNotes(changelog, version) {
   return (next === -1 ? body : body.slice(0, next)).trim();
 }
 
+/**
+ * The options in publish-release.js's arguments. Anything unknown is refused, because a typo
+ * must not publish.
+ */
+export function publishOptions(args, env) {
+  const unknown = args.find((arg) => arg !== '--dry-run');
+  if (unknown !== undefined) throw new Error(`unknown option ${unknown}; use --dry-run`);
+  // `npm run release --dry-run` (without `--`) sets this and does not pass the flag on.
+  return { dryRun: args.includes('--dry-run') || env.npm_config_dry_run === 'true' };
+}
+
 /** Fetches `branch` from origin and returns its head, or undefined when origin has none. */
 function fetchHead(root, branch) {
   const ref = `refs/heads/${branch}`;
   if (git(root, ['ls-remote', '--heads', 'origin', ref]) === '') return undefined;
   git(root, ['fetch', '--no-tags', 'origin', ref]);
   return git(root, ['rev-parse', 'FETCH_HEAD']);
-}
-
-/**
- * The `main` commit the release head was built from: the head itself while it is a commit of
- * `main` (the bootstrap), otherwise the release commit's last parent.
- */
-function releaseSource(root, releaseHead, mainHead) {
-  if (isAncestor(root, releaseHead, mainHead)) return releaseHead;
-  return git(root, ['rev-list', '--parents', '-n', '1', releaseHead]).split(' ').at(-1);
 }
 
 /**

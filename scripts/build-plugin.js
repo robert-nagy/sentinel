@@ -3,8 +3,9 @@
 //                                                stamp versions, write derived manifests and schema
 //   node scripts/build-plugin.js --check         plugin is consistent with a fresh build of src/,
 //                                                and git tracks no bundle copy (every PR)
-//   node scripts/build-plugin.js --verify-fresh  committed bundle copies equal a fresh build
-//                                                (a checkout of the release branch)
+//   node scripts/build-plugin.js --verify-fresh  in a checkout of the release branch: HEAD is a
+//                                                commit of origin/main plus only the bundle
+//                                                copies, and they equal a fresh build
 import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 import {
@@ -12,6 +13,7 @@ import {
   buildPlugin,
   checkConsistency,
   checkNoTrackedBundle,
+  checkReleaseCommit,
   verifyFresh,
 } from './plugin-lib.js';
 
@@ -25,7 +27,7 @@ if (flag === undefined) {
   const problems =
     flag === '--check'
       ? [...checkNoTrackedBundle(root), ...checkConsistency(root, buildBundle(root))]
-      : verifyFresh(root);
+      : [...checkReleaseCommit(root), ...verifyFresh(root)];
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`- ${problem}\n`);
     process.exitCode = 1;
