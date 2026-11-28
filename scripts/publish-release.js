@@ -5,7 +5,8 @@
 //   3. creates the GitHub Release, which creates the tag vX.Y.Z on that commit.
 // Does nothing when vX.Y.Z already exists, so it is safe on every push to `main`. The flow and
 // its refusals are in scripts/publish-lib.js.
-//   node scripts/publish-release.js [--dry-run]   --dry-run builds the commit and pushes nothing
+//   node scripts/publish-release.js [--publish]   without --publish it builds the release commit
+//                                                 and pushes nothing
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import process from 'node:process';
@@ -28,7 +29,7 @@ function output(name, value) {
 
 let options;
 try {
-  options = publishOptions(process.argv.slice(2), process.env);
+  options = publishOptions(process.argv.slice(2));
 } catch (error) {
   process.stderr.write(`${error.message}\n`);
   process.exit(2);

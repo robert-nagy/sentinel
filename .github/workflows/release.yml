@@ -59,7 +59,7 @@ jobs:
       - name: Publish the release branch and tag
         id: publish
         if: steps.changesets.outputs.hasChangesets == 'false' && github.ref == 'refs/heads/main'
-        run: npm run release
+        run: npm run release -- --publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GIT_AUTHOR_NAME: github-actions[bot]

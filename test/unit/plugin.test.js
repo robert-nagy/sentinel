@@ -337,6 +337,11 @@ describe('this repository', () => {
     );
   });
 
+  it('publishes from the release workflow, which needs the explicit flag', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/release.yml'), 'utf8');
+    expect(workflow).toContain('run: npm run release -- --publish\n');
+  });
+
   it('tracks no bundle copy on this branch', () => {
     expect(checkNoTrackedBundle(repoRoot)).toEqual([]);
   });

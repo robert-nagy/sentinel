@@ -31,14 +31,13 @@ export function releaseNotes(changelog, version) {
 }
 
 /**
- * The options in publish-release.js's arguments. Anything unknown is refused, because a typo
- * must not publish.
+ * The options in publish-release.js's arguments. Publishing is opt-in: npm swallows a flag given
+ * without `--`, so a script that published by default would publish on a mistyped flag.
  */
-export function publishOptions(args, env) {
-  const unknown = args.find((arg) => arg !== '--dry-run');
-  if (unknown !== undefined) throw new Error(`unknown option ${unknown}; use --dry-run`);
-  // `npm run release --dry-run` (without `--`) sets this and does not pass the flag on.
-  return { dryRun: args.includes('--dry-run') || env.npm_config_dry_run === 'true' };
+export function publishOptions(args) {
+  const unknown = args.find((arg) => arg !== '--publish');
+  if (unknown !== undefined) throw new Error(`unknown option ${unknown}; use --publish`);
+  return { dryRun: !args.includes('--publish') };
 }
 
 /** Fetches `branch` from origin and returns its head, or undefined when origin has none. */
@@ -105,7 +104,7 @@ export function publishRelease(
   });
   log(`release commit ${commit} (tree ${tree}) for ${tag}`);
   if (dryRun) {
-    log('dry run: nothing pushed');
+    log('dry run: nothing pushed; pass --publish to release');
     return { released: '' };
   }
 

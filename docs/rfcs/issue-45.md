@@ -70,17 +70,19 @@ Cursor users with a linked folder or a team marketplace must switch to `release`
 
 - `--verify-fresh` also checks that the `release` commit differs from its `main` commit only in
   the bundle copies.
-- `publish-release.js` exits 2 on an unknown option, and treats npm's own `--dry-run` as a dry
-  run, so a mistyped flag cannot publish.
+- `publish-release.js` exits 2 on an unknown option, so a mistyped flag cannot publish.
 
 **Found by review round 3.** The test setup rebuilds the bundle before every watch-mode rerun.
 
 **Found by review round 5.** `check:plugin` rejects extra source keys such as `sha`, and a
-manual run of `release-verify.yml` from `main` checks the `release` branch.
+manual run of `release-verify.yml` from `main` checks the `release` branch. Publishing is opt-in
+(approved 2026-11-28): `publish-release.js` pushes nothing without `--publish`, because npm 10
+swallows a flag given without `--`, so a mistyped dry-run flag would otherwise publish.
 
 ## API changes
 
-- `scripts/publish-release.js` keeps its flags and output. It gains two refusals (above).
+- `scripts/publish-release.js` publishes only with `--publish` (it replaces `--dry-run`), keeps its
+  output, and gains two refusals (above). `release.yml` runs `npm run release -- --publish`.
 - `npm run check:plugin` now fails on any catalog source other than the `release` one.
 
 ## Data changes
@@ -94,15 +96,15 @@ None.
 - Integration (new `test/unit/publish.test.js`, temporary repository with a bare `origin`, fake
   build and fake release creation): existing tag does nothing; first release after the bootstrap;
   a commit not on `main` is refused; an older commit is refused; retry after a failed release
-  creation succeeds; a build that changes tracked files aborts; `--dry-run` pushes nothing;
+  creation succeeds; a build that changes tracked files aborts; a run without `--publish` pushes nothing;
   release notes come from the `CHANGELOG.md` section.
-- E2E: the existing plugin-install and CLI suites still pass; `publish-release.js --dry-run`
+- E2E: the existing plugin-install and CLI suites still pass; `publish-release.js` without `--publish`
   reports that v0.6.0 is already released.
 
 ## Rollout and rollback
 
-Ships in PR #47. The two manual steps before merging stay the same: create `release` at v0.6.0 and
-add its ruleset. Rollback is reverting the commits.
+Ships in PR #47. The two manual steps before merging stay the same: create `release` at the newest
+release tag and add its ruleset. Rollback is reverting the commits.
 
 ## Risks and alternatives
 

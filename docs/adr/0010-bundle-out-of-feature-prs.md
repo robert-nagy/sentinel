@@ -92,7 +92,8 @@ Adopt **option C**, with option A's fresh-bundle checks on PRs:
    creates the GitHub Release, which creates the tag `vX.Y.Z` on that commit, so the tag path
    that users' `sentinel-lessons.yml` downloads stays valid. It does nothing when the tag exists.
    It refuses a commit that is not on `main`, and a commit that lacks the one `release` was built
-   from, so an old or unmerged run cannot publish; the workflow step runs only on `main`.
+   from, so an old or unmerged run cannot publish; the workflow step runs only on `main`. Without
+   `--publish`, which the workflow passes, it pushes nothing.
 5. **Catalogs point at `release`.** The hand-written `.claude-plugin/marketplace.json` uses a
    `git-subdir` source (`url` = this repository, `path` = `plugins/sentinel`,
    `ref` = `release`). The generator derives the same for Codex. Cursor keeps a relative source:
@@ -113,8 +114,9 @@ Adopt **option C**, with option A's fresh-bundle checks on PRs:
 branch's diffs readable.
 
 **Bootstrap:** the catalogs point at `release` from the moment this lands on `main`, before the
-first release is published from it. So `release` is created first, at the `v0.6.0` commit,
-whose tree already holds the bundle: `git push origin 'v0.6.0^{commit}:refs/heads/release'`.
+first release is published from it. So `release` is created first, at the newest release tag
+made while `main` still carried the bundle (`v0.6.0`, or a later one released before this lands):
+`git push origin 'vX.Y.Z^{commit}:refs/heads/release'`.
 
 **Fallback:** if Cursor turns out to have no install path that can read `release`, fall back to
 A plus D for Cursor only. Keep its catalog's relative source on `main` and tell Cursor users to

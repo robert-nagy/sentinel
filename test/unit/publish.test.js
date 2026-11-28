@@ -141,27 +141,23 @@ describe('publishRelease', () => {
   it('pushes nothing on a dry run', () => {
     const log = vi.fn();
     expect(publish({ dryRun: true, log })).toEqual({ released: '' });
-    expect(log).toHaveBeenCalledWith('dry run: nothing pushed');
+    expect(log).toHaveBeenCalledWith('dry run: nothing pushed; pass --publish to release');
     expect(onOrigin('refs/heads/release')).toBe('');
     expect(createRelease).not.toHaveBeenCalled();
   });
 });
 
 describe('publishOptions', () => {
-  it('publishes with no argument', () => {
-    expect(publishOptions([], {})).toEqual({ dryRun: false });
+  it('pushes nothing without --publish, so a flag npm swallowed cannot release', () => {
+    expect(publishOptions([])).toEqual({ dryRun: true });
   });
 
-  it('takes --dry-run', () => {
-    expect(publishOptions(['--dry-run'], {})).toEqual({ dryRun: true });
+  it('publishes with --publish', () => {
+    expect(publishOptions(['--publish'])).toEqual({ dryRun: false });
   });
 
-  it('treats `npm run release --dry-run`, whose flag npm keeps, as a dry run', () => {
-    expect(publishOptions([], { npm_config_dry_run: 'true' })).toEqual({ dryRun: true });
-  });
-
-  it.each(['--dryrun', '-n', 'extra'])('refuses %s instead of publishing', (arg) => {
-    expect(() => publishOptions(['--dry-run', arg], {})).toThrow(`unknown option ${arg}`);
+  it.each(['--publsh', '--dry-run', 'extra'])('refuses %s', (arg) => {
+    expect(() => publishOptions(['--publish', arg])).toThrow(`unknown option ${arg}`);
   });
 });
 
