@@ -35,6 +35,9 @@ jobs:
   audit:
     name: npm audit
     runs-on: ubuntu-latest
+    outputs:
+      remediation: ${{ steps.classify.outputs.remediation }}
+      packages: ${{ steps.classify.outputs.packages }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -43,9 +46,135 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Audit for known vulnerabilities
-        run: npm audit --audit-level=high
+        id: npm-audit
+        continue-on-error: true
+        run: npm audit --audit-level=high --json > "$RUNNER_TEMP/npm-audit.json"
+      - name: Classify audit result
+        id: classify
+        if: always()
+        run: >-
+          node scripts/classify-npm-audit.js
+          "$RUNNER_TEMP/npm-audit.json"
+          "${{ steps.npm-audit.outcome }}"
+          "$GITHUB_OUTPUT"
       - name: Verify registry signatures and provenance
+        id: signatures
+        if: steps.npm-audit.outcome == 'success'
         run: npm audit signatures
+      - name: Preserve audit failure status
+        if: steps.npm-audit.outcome == 'failure' || steps.signatures.outcome == 'failure'
+        run: exit 1
+
+  remediate-audit:
+    name: Open a dependency fix PR
+    needs: audit
+    if: >-
+      always() &&
+      needs.audit.outputs.remediation == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      pull-request-number: ${{ steps.pull-request.outputs.number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Confirm main has not moved
+        run: |
+          git fetch origin main
+          main_sha="$(git rev-parse origin/main)"
+          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+            echo "main advanced after the failed audit. A new Security run will check the current commit."
+            exit 1
+          fi
+      - name: Prepare the single audit fix branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin fix/npm-audit >/dev/null; then
+            git fetch origin refs/heads/fix/npm-audit:refs/remotes/origin/fix/npm-audit
+            git switch --track origin/fix/npm-audit
+            git merge --no-edit origin/main
+          else
+            git switch --create fix/npm-audit origin/main
+          fi
+      - run: npm ci --ignore-scripts
+      - name: Apply compatible lockfile updates
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
+      - name: Verify the proposed dependency tree
+        run: |
+          npm audit --audit-level=high
+          npm audit signatures
+      - name: Check the change is limited to the lockfile
+        run: |
+          changed_files="$(
+            {
+              git diff --name-only origin/main...HEAD
+              git diff --name-only
+              git ls-files --others --exclude-standard
+            } | sort -u
+          )"
+          if [ -z "$changed_files" ]; then
+            echo "No lockfile update was produced. Manual remediation is required."
+            exit 1
+          fi
+          if [ "$changed_files" != "package-lock.json" ]; then
+            echo "The audit fix changed files outside package-lock.json: $changed_files"
+            exit 1
+          fi
+      - name: Commit and push the verified update
+        run: |
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix(deps): remediate npm audit findings"
+          fi
+          git push --set-upstream origin fix/npm-audit
+      - name: Create or update the dependency fix PR
+        id: pull-request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          AUDITED_PACKAGES: ${{ needs.audit.outputs.packages }}
+        run: |
+          body="Automated lockfile update for high or critical npm audit findings.
+
+          Affected packages: ${AUDITED_PACKAGES}
+
+          The proposed lockfile passed npm audit and npm audit signatures.
+
+          Source audit run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          pull_request_number="$(gh pr list --state open --head fix/npm-audit --json number --jq '.[0].number // empty')"
+          if [ -n "$pull_request_number" ]; then
+            gh pr edit "$pull_request_number" --title "fix(deps): remediate npm audit findings" --body "$body"
+          else
+            pull_request_number="$(gh pr create --base main --head fix/npm-audit --title "fix(deps): remediate npm audit findings" --body "$body" --json number --jq .number)"
+          fi
+          echo "number=$pull_request_number" >> "$GITHUB_OUTPUT"
+
+  remediate-audit-checks:
+    name: Run checks on the dependency fix PR
+    needs: remediate-audit
+    if: needs.remediate-audit.outputs.pull-request-number != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch CI and Security
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run ci.yml --ref fix/npm-audit
+          gh workflow run security.yml --ref fix/npm-audit
 
   dependency-review:
     name: Dependency review
