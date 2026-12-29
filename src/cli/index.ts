@@ -6,6 +6,7 @@ import { registerBabysit } from './babysit.js';
 import { registerBranch } from './branch.js';
 import { registerConfig } from './config.js';
 import { defaultDeps, type CliDeps } from './deps.js';
+import { registerDesign } from './design.js';
 import { registerDoctor } from './doctor.js';
 import { registerGuardrails } from './guardrails.js';
 import { registerIssue } from './issue.js';
@@ -46,6 +47,7 @@ export function createProgram(deps: CliDeps = defaultDeps()): Command {
   registerBabysit(program, deps);
   registerBranch(program, deps);
   registerConfig(program, deps);
+  registerDesign(program, deps);
   registerGuardrails(program, deps);
   registerIssue(program, deps);
   registerLearn(program, deps);

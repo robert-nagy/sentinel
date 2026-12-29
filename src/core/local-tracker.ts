@@ -95,11 +95,24 @@ function splitFrontMatter(
 
 function parseComments(section: string): LocalComment[] {
   const comments: LocalComment[] = [];
-  const parts = section.split(/^### (.+)$/m);
-  // parts = [preamble, at1, body1, at2, body2, …]
-  for (let i = 1; i < parts.length; i += 2) {
-    comments.push({ at: (parts[i] ?? '').trim(), body: (parts[i + 1] ?? '').trim() });
-  }
+  const lines = section.split('\n');
+  const kinds = fencedLines(lines);
+  let current: { at: string; lines: string[] } | undefined;
+  const close = () => {
+    if (current !== undefined) {
+      comments.push({ at: current.at, body: current.lines.join('\n').trim() });
+    }
+  };
+  lines.forEach((line, i) => {
+    // A `### ` line inside fenced code belongs to the comment.
+    const at = kinds[i] === 'prose' ? /^### (.+)$/.exec(line)?.[1] : undefined;
+    if (at === undefined) current?.lines.push(line);
+    else {
+      close();
+      current = { at: at.trim(), lines: [] };
+    }
+  });
+  close();
   return comments;
 }
 

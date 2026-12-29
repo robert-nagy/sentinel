@@ -1,6 +1,7 @@
 import { ArchitectureError } from '../core/architecture.js';
 import { BranchNameError } from '../core/branch-namer.js';
 import { ConfigError } from '../core/config.js';
+import { DesignError } from '../core/design.js';
 import { ExitCode } from '../core/exit-codes.js';
 import { GuardrailError } from '../core/guardrails.js';
 import { IssueFormatError } from '../core/issue-format.js';
@@ -50,6 +51,7 @@ export function guarded<Args extends unknown[]>(
         error instanceof StateError ||
         error instanceof PrdError ||
         error instanceof ScaffoldError ||
+        error instanceof DesignError ||
         error instanceof MiningError ||
         error instanceof GuardrailError ||
         error instanceof IssueFormatError ||

@@ -17,6 +17,7 @@ import {
 } from '../core/issue-tracker.js';
 import { rankDuplicates } from '../core/duplicates.js';
 import {
+  ATTACHMENT_KINDS,
   ISSUE_SECTIONS,
   IssueFormatError,
   TITLE_RULES,
@@ -27,6 +28,7 @@ import {
   renderTemplate,
   sizeCapFor,
   splitTitle,
+  type AttachmentKind,
   type AttachmentPlan,
 } from '../core/issue-format.js';
 import { LocalTracker, type LocalIssue, type LocalIssueStatus } from '../core/local-tracker.js';
@@ -42,6 +44,23 @@ export function splitList(values: readonly string[] | undefined): string[] | und
     .flatMap((v) => v.split(','))
     .map((v) => v.trim())
     .filter((v) => v !== '');
+}
+
+/** What the tracker stores: everything (`--tracker-uploads`) or some kinds (`--upload-kinds`). */
+export function parseUploads(options: {
+  trackerUploads?: boolean | undefined;
+  uploadKinds?: readonly string[] | undefined;
+}): boolean | AttachmentKind[] {
+  if (options.trackerUploads === true) return true;
+  return (splitList(options.uploadKinds) ?? []).map((raw) => {
+    const kind = ATTACHMENT_KINDS.find((k) => k === raw.toLowerCase());
+    if (kind === undefined) {
+      throw new IssueFormatError(
+        `invalid --upload-kinds "${raw}": use ${ATTACHMENT_KINDS.join(', ')}`,
+      );
+    }
+    return kind;
+  });
 }
 
 /** `--label kind/bug=Bug` → `{ 'kind/bug': 'Bug' }`. */
@@ -378,11 +397,20 @@ export function registerIssue(program: Command, deps: CliDeps): void {
       '--tracker-uploads',
       'the tracker can take uploads from your tools (the local tracker can)',
     )
+    .option(
+      '--upload-kinds <kinds>',
+      'the tracker takes only these kinds, e.g. image,video for a gh with --attach',
+      collect,
+    )
     .option('--json', 'output machine-readable JSON')
     .action(
       guarded(
         deps,
-        async (files: string[], options: { trackerUploads?: boolean; json?: boolean }) => {
+        async (
+          files: string[],
+          options: { trackerUploads?: boolean; uploadKinds?: string[]; json?: boolean },
+        ) => {
+          const trackerUploads = parseUploads(options);
           const plans: AttachmentPlan[] = [];
           for (const file of files) {
             const path = resolve(deps.cwd, file);
@@ -400,7 +428,7 @@ export function registerIssue(program: Command, deps: CliDeps): void {
             plans.push(
               await planAttachment(
                 { path: file, bytes: size, read: () => readFile(path) },
-                { trackerUploads: options.trackerUploads === true },
+                { trackerUploads },
               ),
             );
           }

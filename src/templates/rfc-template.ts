@@ -15,6 +15,10 @@ TODO: The problem, the issue it comes from, and what happens if nothing changes.
 
 TODO: The recorded decision this design follows (\`sentinel architecture show\`), and every departure from it with the reason: a new language, framework, layer or top-level folder, or code that breaks the recorded architecture. Write "Follows the recorded decision" when there is none, or "No decision recorded; none needed".
 
+## UI/UX design
+
+TODO: The approved design this follows: its revision id and a link to it on the issue (\`sentinel design restore\`), and any missing file or changed requirement it reported. Write "None needed" for work without a screen, or "No approved design" with the reason. Never copy design files into the repository.
+
 ## Detailed design
 
 TODO: Architecture and component changes. Name the files, modules and boundaries involved.
