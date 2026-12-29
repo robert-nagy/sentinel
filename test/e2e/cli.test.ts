@@ -154,3 +154,39 @@ describe('built CLI: learn', () => {
     }
   });
 });
+
+describe('built CLI: design', () => {
+  it('packages an approved design and restores it from the issue', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'sentinel-e2e-design-'));
+    const at = (...args: string[]) =>
+      runCommand(process.execPath, [bin, ...args], { cwd: repo, timeoutMs: 45_000 });
+    try {
+      const body = '## Acceptance criteria\n\n- [ ] AC-1: Given a, when b, then c.\n';
+      const issue = join(repo, 'issue.json');
+      await writeFile(issue, JSON.stringify({ body, comments: [] }));
+      const created = await at('design', 'new', '7', '--json');
+      expect(created.exitCode, created.stderr).toBe(0);
+      const { dir, notes } = JSON.parse(created.stdout) as { dir: string; notes: string };
+      const template = readFileSync(notes, 'utf8');
+      await writeFile(notes, template.replace(/TODO: .*/g, 'AC-1 is on the first screen.'));
+      await writeFile(join(dir, 'prototype.html'), '<!doctype html>\n<button>Go</button>\n');
+      await writeFile(join(dir, 'desktop.png'), new Uint8Array([137, 80, 78, 71, 0]));
+
+      const file = ['--issue-file', 'issue.json', '--json'];
+      const images = ['--upload-kinds', 'image'];
+      const packed = await at('design', 'package', '7', ...file, '--approval', 'yes', ...images);
+      expect(packed.exitCode, packed.stdout + packed.stderr).toBe(0);
+      const { comments } = JSON.parse(packed.stdout) as { comments: string[] };
+      const posted = comments.map((path) => ({
+        author: { login: 'robert' },
+        body: readFileSync(path, 'utf8').replace(/\]\(\.\/[^)]+\)/, '](https://example.com/1)'),
+      }));
+      await writeFile(issue, JSON.stringify({ body, comments: posted }));
+      const restored = await at('design', 'restore', '7', ...file, '--author', 'robert');
+      expect(restored.exitCode, restored.stdout + restored.stderr).toBe(0);
+      expect(JSON.parse(restored.stdout)).toMatchObject({ state: 'current', missing: [] });
+    } finally {
+      await rm(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
