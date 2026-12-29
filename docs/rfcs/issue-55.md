@@ -33,6 +33,8 @@ Publishing is confirmed by reading the issue back through `restore`, so a partia
 ### Trust
 
 Anyone can comment on a public issue, so a stranger could post a forged "approved" design. `restore` refuses comments that carry an author unless `--author` names who may approve, and ignores all other authors.
+The local tracker records no authors, so its designs need an explicit `--local`. Comments are ordered
+by time where the tracker gives one, so a newer design that arrived without its manifest is reported.
 
 ### Skills
 
@@ -47,7 +49,7 @@ Anyone can comment on a public issue, so a stranger could post a forged "approve
 
 ## API changes
 
-- `sentinel design new <issue>`, `design package <issue> --issue-file <file> --approval <words>`, `design restore <issue> --issue-file <file>`.
+- `sentinel design new <issue>`, `design package <issue> --issue-file <file> --approval <words>`, `design restore <issue> --issue-file <file> [--author <login> | --local] [--attachments <dir>]`.
 - `sentinel issue attachments --upload-kinds <kinds>`.
 - The RFC template gains a "UI/UX design" section.
 
