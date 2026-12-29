@@ -16,7 +16,7 @@ You design with the user; sentinel checks the result, packages it for the issue 
 
 ## Read what exists
 
-1. `get` the issue with **all** its comments and save it to `.sentinel/state/design-issue-<id>.json` as `{"body": "…", "comments": [{"author": "…", "body": "…"}]}`. Let the tool write its raw output to the file where it can: a comment you retype no longer matches its hash. Keep every comment's author. If there is no issue yet, offer `sentinel-intake` first.
+1. `get` the issue with **all** its comments and save it to `.sentinel/state/design-issue-<id>.json` as `{"body": "…", "comments": [{"author": "…", "createdAt": "…", "body": "…"}]}` (without times, list the comments oldest first). Let the tool write its raw output to the file where it can: a comment you retype no longer matches its hash. Keep every comment's author. If there is no issue yet, offer `sentinel-intake` first.
 2. Run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json`. Pass `--author` for the user and for each person they say may approve designs here; for the local tracker, whose comments have no author, pass `--local` instead. If the tracker stores files, download the issue's attachments whose names start with `design-` to a folder, unzip any `.zip` there, and add `--attachments <dir>`.
 3. If it returns a design, show the user its `state`, `changes` and `missing`, and ask whether to keep it, revise it or start over. To revise, copy the restored files into the workspace.
 4. Run `node scripts/sentinel.mjs design new <id> --json`. It creates the private workspace, with the notes template `design.md` and a `drafts` folder. Keep every design file inside it.

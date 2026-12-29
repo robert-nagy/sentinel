@@ -93,6 +93,8 @@ describe('packageDesign checks', () => {
   it('reads the criteria of an issue filed with the GitHub forms', () => {
     const form = issueBody.replace(/^## /gm, '### ');
     expect(requirementsOf(form)).toEqual(requirementsOf(issueBody));
+    const snippet = `${form}\n~~~sh\n## a comment\n~~~\n`;
+    expect(requirementsOf(snippet)).toEqual(requirementsOf(issueBody));
   });
 
   it('refuses a prototype that loads other files', () => {

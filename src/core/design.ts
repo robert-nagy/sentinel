@@ -90,7 +90,13 @@ const NOT_REQUIREMENTS = new Set(['attachments', 'context']);
 export function requirementsOf(issueBody: string): Requirements {
   const unticked = issueBody.replace(/\r\n?/g, '\n').replace(/\[[xX]\]/g, '[ ]');
   // GitHub issue forms render each field as a `###` heading.
-  const headed = /^## /m.test(unticked) ? unticked : unticked.replace(/^### /gm, '## ');
+  const lines = unticked.split('\n');
+  const kinds = fencedLines(lines);
+  const headed = lines.some((line, i) => kinds[i] === 'prose' && line.startsWith('## '))
+    ? unticked
+    : lines
+        .map((line, i) => (kinds[i] === 'prose' ? line.replace(/^### /, '## ') : line))
+        .join('\n');
   const sections = bodySections(headed).filter(
     (s) => !NOT_REQUIREMENTS.has(s.heading.toLowerCase()),
   );
@@ -505,12 +511,13 @@ const snapshotSchema = z.object({
           createdAt: time,
           created_at: time,
           created: time,
+          createdDate: time,
           at: time,
         })
         .transform((c): IssueComment => ({
           body: c.body,
           author: c.author ?? c.user,
-          at: c.createdAt ?? c.created_at ?? c.created ?? c.at ?? undefined,
+          at: c.createdAt ?? c.created_at ?? c.created ?? c.createdDate ?? c.at ?? undefined,
         })),
     ]),
   ),
@@ -527,7 +534,7 @@ export function parseIssueSnapshot(text: string, source: string): IssueSnapshot 
   const parsed = snapshotSchema.safeParse(json);
   if (!parsed.success) {
     throw new DesignError(
-      `${source} must be {"body": "…", "comments": [{"author": "…", "body": "…"}]}, with every comment of the issue`,
+      `${source} must be {"body": "…", "comments": [{"author": "…", "body": "…"}]}, with every comment of the issue, oldest first or each with its "createdAt"`,
     );
   }
   // Oldest first, whatever order the tool used; without times, the order given stands.
