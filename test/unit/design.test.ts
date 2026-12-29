@@ -111,7 +111,9 @@ describe('packageDesign checks', () => {
     }
     const own = `<style>a{fill:url(#g);src:url("data:font/woff2;base64,AA")}</style>
       <script>const url = (p) => p; url('x'); const t = 'imported from "here"';</script>`;
-    expect(problemsOf(withFile('prototype.html', own.replace(/const t.*;/, '')))).toEqual([]);
+    expect(problemsOf(withFile('prototype.html', own))).toEqual([]);
+    const calls = `<script>Array.from('ABC');\ngsap.from('.card'); say('to import "a.csv"')</script>`;
+    expect(problemsOf(withFile('prototype.html', calls))).toEqual([]);
   });
 
   it('refuses secrets without repeating them, and files over the cap', () => {
@@ -270,6 +272,22 @@ describe('restoreDesign', () => {
       revision: b.revision,
       earlier: [a.revision],
     });
+  });
+
+  it('does not fall back quietly when a newer design arrived without its manifest', () => {
+    const a = posted(packaged());
+    const b = posted(packaged(withFile('prototype.html', `${html}<p>`))).map((c) => ({
+      ...c,
+      body: c.body.replace('"version": 1', '"version": '),
+    }));
+    expect(restore([...a, ...b])).toMatchObject({ state: 'incomplete' });
+    expect(restore([...b, ...a]).state).toBe('current');
+  });
+
+  it('ignores a tick on a nested checkbox', () => {
+    const nested = issueBody.replace('downloads.', 'downloads.\n  - [ ] as CSV');
+    const c = posted(packaged({ issueBody: nested }));
+    expect(restore(c, nested.replace('  - [ ]', '  - [x]')).state).toBe('current');
   });
 
   it('never accepts a design from someone who may not approve', () => {

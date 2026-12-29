@@ -120,6 +120,16 @@ describe('sentinel design', () => {
     expect(await readFile(text?.path ?? '', 'utf8')).toBe(notes);
   });
 
+  it('takes an author name that contains a comma', async () => {
+    const comment = {
+      author: { displayName: 'Nagy, Robert' },
+      body: '`sentinel-design design-0123456789ab design.md part 1 of 1`\n\n```\nx\n```',
+    };
+    await writeFile(join(repo, 'issue.json'), JSON.stringify({ body: '', comments: [comment] }));
+    const base = ['design', 'restore', '1', '--issue-file', 'issue.json', '--author'];
+    expect((await run(...base, 'Nagy, Robert')).text).toContain('incomplete design-0123456789ab');
+  });
+
   it('reports a missing issue file, folder or a bad kind with exit 1', async () => {
     const gone = await run('design', 'restore', '1', '--issue-file', 'gone.json');
     expect(gone).toMatchObject({ exitCode: ExitCode.Failure });

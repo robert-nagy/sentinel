@@ -19,7 +19,7 @@ import { findRepoRoot } from '../core/repo.js';
 import { StateStore } from '../core/state.js';
 import { collect } from './branch.js';
 import type { CliDeps } from './deps.js';
-import { parseUploads, splitList } from './issue.js';
+import { parseUploads } from './issue.js';
 import { guarded } from './safe.js';
 
 /** `.sentinel/state/design/<issue>/`, inside the folder that ignores itself in git. */
@@ -219,7 +219,7 @@ export function registerDesign(program: Command, deps: CliDeps): void {
           }
           const restored = restoreDesign({
             snapshot,
-            authors: splitList(options.author),
+            authors: options.author?.map((a) => a.trim()),
             anonymous: options.local === true,
             attachments,
           });

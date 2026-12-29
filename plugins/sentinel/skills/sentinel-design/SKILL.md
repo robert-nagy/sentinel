@@ -68,7 +68,7 @@ On exit `2`, fix every entry in `problems`. Check `ignored` too: those files are
 2. Upload each file in `uploads` under the name it has. With `gh`, attach the images in the same command as the first comment file, so their links are rewritten; for other trackers use `attach`. If an upload fails, treat the file as pending.
 3. Give the user every `pending` file with its full path, and tell them to drag it into a **new comment** under that exact name, not into the issue's description. The comment must come from someone who may approve designs.
 4. `get` the issue again, save it as before, and run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json` (with `--attachments <dir>` for files the tracker stores).
-5. Only `state: "current"` means published. On `incomplete`, tell the user what is in `missing`, post or upload it again, and check again after the user has added pending files. Never call a partial upload done.
+5. Only `state: "current"` with the same `revision` that `design package` returned means published. Another revision means the new one did not arrive. On `incomplete`, tell the user what is in `missing`, post or upload it again, and check again after the user has added pending files. Never call a partial upload done.
 6. The local tracker writes comments and attachments into its folder in the repository. Do not commit or push them; tell the user they are there.
 
 Then give the user the revision id and the link to its comment, and offer the next step: `sentinel-prd` if the feature has no PRD, else `sentinel-sdlc`. Start neither without a yes.

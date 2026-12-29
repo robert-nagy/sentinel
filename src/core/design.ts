@@ -88,12 +88,11 @@ const NOT_REQUIREMENTS = new Set(['attachments', 'context']);
 
 /** What the issue asks for, as hashes. Ticking a criterion's checkbox is not a change. */
 export function requirementsOf(issueBody: string): Requirements {
-  const sections = bodySections(issueBody.replace(/\r\n?/g, '\n')).filter(
+  const unticked = issueBody.replace(/\r\n?/g, '\n').replace(/\[[xX]\]/g, '[ ]');
+  const sections = bodySections(unticked).filter(
     (s) => !NOT_REQUIREMENTS.has(s.heading.toLowerCase()),
   );
-  const text = sections
-    .map((s) => `${s.heading}\n${s.text.replace(/\[[ xX]\]/g, '[ ]')}`)
-    .join('\n');
+  const text = sections.map((s) => `${s.heading}\n${s.text}`).join('\n');
   const criteria: Record<string, string> = {};
   const list = sections.find((s) => s.heading.toLowerCase() === 'acceptance criteria')?.text ?? '';
   // parts = [preamble, id1, text1, id2, text2, …]
@@ -226,7 +225,10 @@ function externalReferences(html: string): string[] {
   // Odd entries are the text of <script> elements; the rest is markup and styles.
   html.split(/<\/?script\b[^>]*>/i).forEach((text, i) => {
     if (i % 2 === 1) {
-      for (const m of text.matchAll(/\b(?:import|from)\s*\(?\s*["']([^"'\n]+)["']/g)) add(m[1]);
+      const statements =
+        /(?:^|[;{}\n])\s*(?:import\s*|(?:import|export)\b[^"'`;()]{0,500}?\bfrom\s*)["']([^"'\n]+)["']/g;
+      for (const m of text.matchAll(statements)) add(m[1]);
+      for (const m of text.matchAll(/\bimport\(\s*["']([^"'\n]+)["']/g)) add(m[1]);
       return;
     }
     for (const m of text.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))/gi)) {
@@ -691,9 +693,14 @@ export function restoreDesign(input: RestoreInput): RestoredDesign {
   }
 
   const { revision } = manifest;
+  // Parts posted after this design, without a manifest: a newer revision that did not arrive whole.
+  const at = parts.findLastIndex((p) => p.revision === revision && p.name === MANIFEST_NAME);
+  const newer = orphans.filter((r) => parts.findLastIndex((p) => p.revision === r) > at);
   const texts = new Map<string, string>();
   const images: { name: string; url?: string | undefined; attachment?: string | undefined }[] = [];
-  const missing: string[] = [];
+  const missing = newer.map(
+    (r) => `${r}: a newer design, but its manifest is missing or was altered`,
+  );
   for (const file of manifest.files) {
     const target = publishedName(revision, file.name);
     const attachment = input.attachments?.get(target);
