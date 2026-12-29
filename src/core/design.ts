@@ -157,6 +157,8 @@ function revisionId(files: DesignManifest['files'], requirements: Requirements):
   return `design-${sha256([requirements.body, ...entries].join('\n')).slice(0, 12)}`;
 }
 
+const stemOf = (name: string): string => name.replace(/\.[^.]+$/, '');
+
 /** Revision-prefixed, so revisions never collide or overwrite each other on the issue. */
 const publishedName = (revision: string, name: string): string => `${revision}-${name}`;
 
@@ -200,23 +202,38 @@ export interface DesignProblems {
   readonly problems: readonly string[];
 }
 
+const SELF_CONTAINED = /^(?:data:|#|about:|\$\{)/i;
+
 /** References that would be lost when the page is rebuilt from the issue. */
 function externalReferences(html: string): string[] {
   const found = new Set<string>();
+  const add = (raw: string | undefined) => {
+    const value = raw?.trim() ?? '';
+    if (value !== '' && !SELF_CONTAINED.test(value)) found.add(value);
+  };
   const tags =
     /<(?:script|link|img|iframe|source|video|audio|embed|object|image|use)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
   for (const [tag] of html.matchAll(tags)) {
     const attributes =
-      /\s(?:src|href|xlink:href|data|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+      /\s(src|href|xlink:href|data|poster|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
     for (const match of tag.matchAll(attributes)) {
-      const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-      if (value !== '' && !/^(?:data:|#|about:|\$\{)/i.test(value)) found.add(value);
+      const value = match[2] ?? match[3] ?? match[4] ?? '';
+      // Candidates are separated by a comma and a space; a data URI has a comma without one.
+      if (match[1]?.toLowerCase() === 'srcset') value.split(/,\s+/).forEach(add);
+      else add(value);
     }
   }
-  for (const match of html.matchAll(/url\(\s*["']?((?:https?:)?\/\/[^"')\s]+)/gi)) {
-    found.add(match[1] ?? '');
-  }
-  for (const match of html.matchAll(/@import\s+["']([^"']+)["']/gi)) found.add(match[1] ?? '');
+  // Odd entries are the text of <script> elements; the rest is markup and styles.
+  html.split(/<\/?script\b[^>]*>/i).forEach((text, i) => {
+    if (i % 2 === 1) {
+      for (const m of text.matchAll(/\b(?:import|from)\s*\(?\s*["']([^"'\n]+)["']/g)) add(m[1]);
+      return;
+    }
+    for (const m of text.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))/gi)) {
+      add(m[1] ?? m[2] ?? m[3]);
+    }
+    for (const m of text.matchAll(/@import\s+["']([^"']+)["']/gi)) add(m[1]);
+  });
   return [...found];
 }
 
@@ -326,6 +343,10 @@ export function packageDesign(input: PackageInput): DesignPackage | DesignProble
   if (previews.length === 0) {
     problems.push('add at least one preview image, for example desktop.png and mobile.png');
   }
+  const stems = previews.map((f) => stemOf(f.name).toLowerCase());
+  if (new Set(stems).size < stems.length) {
+    problems.push('give each preview image its own name, not only another extension');
+  }
   for (const reference of externalReferences(texts.get(PROTOTYPE_FILE) ?? '')) {
     problems.push(
       `${PROTOTYPE_FILE} loads ${reference.slice(0, 120)}; inline it, so the page works on its own`,
@@ -362,7 +383,7 @@ export function packageDesign(input: PackageInput): DesignPackage | DesignProble
       pending.push({
         name,
         publishedName: target,
-        reason: `too long to inline (${String(parts.length)} comments); upload it by hand, zipped if the tracker refuses the file type`,
+        reason: `too long to inline (${String(parts.length)} comments); upload it in a new comment, zipped if the tracker refuses the file type`,
       });
       place(name, `pending upload as \`${target}\``);
       continue;
@@ -385,7 +406,8 @@ export function packageDesign(input: PackageInput): DesignPackage | DesignProble
       pending.push({
         name,
         publishedName: target,
-        reason: 'the tracker cannot take images from the agent; drag it into the issue',
+        reason:
+          'the tracker cannot take images from the agent; drag it into a new comment, not the description',
       });
       place(name, `pending upload as \`${target}\``);
     }
@@ -467,7 +489,9 @@ const snapshotSchema = z.object({
   comments: z.array(
     z.union([
       z.string().transform((body): IssueComment => ({ body })),
-      z.looseObject({ body: z.string(), author: authorSchema }),
+      z
+        .looseObject({ body: z.string(), author: authorSchema, user: authorSchema })
+        .transform((c): IssueComment => ({ body: c.body, author: c.author ?? c.user })),
     ]),
   ),
 });
@@ -553,16 +577,17 @@ function assemble(parts: readonly Part[], expected: string): string | undefined 
 }
 
 function imageUrl(comments: readonly string[], published: string): string | undefined {
-  const stem = published.replace(/\.[^.]+$/, '');
+  // Trackers name a dragged-in image with or without its extension. Match the whole name:
+  // `error` must not be found in `error-mobile`.
+  const names = [published, stemOf(published)];
   for (const body of comments) {
     for (const m of body.matchAll(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g)) {
-      if (m[1]?.includes(stem) === true) return m[2];
+      if (names.includes(m[1]?.trim() ?? '')) return m[2];
     }
     for (const [tag] of body.matchAll(/<img\b[^>]*>/gi)) {
       const url = /\ssrc="(https?:\/\/[^"]+)"/i.exec(tag)?.[1];
-      if (url !== undefined && /\salt="([^"]*)"/i.exec(tag)?.[1]?.includes(stem) === true) {
-        return url;
-      }
+      const alt = /\salt="([^"]*)"/i.exec(tag)?.[1]?.trim() ?? '';
+      if (url !== undefined && names.includes(alt)) return url;
     }
   }
   return undefined;
@@ -572,6 +597,8 @@ export interface RestoreInput {
   readonly snapshot: IssueSnapshot;
   /** Who may approve designs. Required as soon as the comments name their authors. */
   readonly authors?: readonly string[] | undefined;
+  /** The local tracker records no authors: accept design comments without one. */
+  readonly anonymous?: boolean | undefined;
   /** Attachments downloaded from the issue, by file name. */
   readonly attachments?: ReadonlyMap<string, Uint8Array> | undefined;
 }
@@ -610,6 +637,14 @@ export function restoreDesign(input: RestoreInput): RestoredDesign {
     const who = [...new Set(named.map((c) => c.author))].join(', ');
     throw new DesignError(
       `anyone who can comment could post a design: pass --author for each person who may approve one here (design comments are by ${who})`,
+    );
+  }
+  if (
+    input.anonymous !== true &&
+    comments.some((c) => c.parts.length > 0 && c.author === undefined)
+  ) {
+    throw new DesignError(
+      'a design comment has no author, so nobody can tell who approved it: save each comment with its "author" (or pass --local for the local tracker, which records none)',
     );
   }
   const accepted = comments.filter(

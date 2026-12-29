@@ -140,6 +140,7 @@ export function registerDesign(program: Command, deps: CliDeps): void {
                 : [
                     `${String(result.problems.length)} problem(s) to fix, then package again:`,
                     ...result.problems.map((p) => `  - ${p}`),
+                    ...ignored.map((n) => `ignored  ${n}`),
                   ].join('\n'),
             );
             deps.setExitCode(ExitCode.Refine);
@@ -188,6 +189,7 @@ export function registerDesign(program: Command, deps: CliDeps): void {
     .argument('<issue-id>', 'issue the design belongs to')
     .requiredOption('--issue-file <file>', 'the issue as JSON: {"body", "comments"}')
     .option('--author <login>', 'who may approve a design (repeatable)', collect)
+    .option('--local', 'the issue is from the local tracker, whose comments have no author')
     .option('--attachments <dir>', "folder with the issue's downloaded attachments")
     .option('--json', 'output machine-readable JSON')
     .action(
@@ -195,7 +197,13 @@ export function registerDesign(program: Command, deps: CliDeps): void {
         deps,
         async (
           rawId: string,
-          options: { issueFile: string; author?: string[]; attachments?: string; json?: boolean },
+          options: {
+            issueFile: string;
+            author?: string[];
+            local?: boolean;
+            attachments?: string;
+            json?: boolean;
+          },
         ) => {
           const { dir } = await workspaceFor(deps, rawId);
           const snapshot = await readSnapshot(deps, options.issueFile);
@@ -212,6 +220,7 @@ export function registerDesign(program: Command, deps: CliDeps): void {
           const restored = restoreDesign({
             snapshot,
             authors: splitList(options.author),
+            anonymous: options.local === true,
             attachments,
           });
           const files: { name: string; path?: string; url?: string }[] = [];

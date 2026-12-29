@@ -17,7 +17,7 @@ You design with the user; sentinel checks the result, packages it for the issue 
 ## Read what exists
 
 1. `get` the issue with **all** its comments and save it to `.sentinel/state/design-issue-<id>.json` as `{"body": "…", "comments": [{"author": "…", "body": "…"}]}`. Let the tool write its raw output to the file where it can: a comment you retype no longer matches its hash. Keep every comment's author. If there is no issue yet, offer `sentinel-intake` first.
-2. Run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json`. Pass `--author` for the user and for each person they say may approve designs here; leave it out for the local tracker, whose comments have no author. If the tracker stores files, download the issue's attachments whose names start with `design-` to a folder and add `--attachments <dir>`.
+2. Run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json`. Pass `--author` for the user and for each person they say may approve designs here; for the local tracker, whose comments have no author, pass `--local` instead. If the tracker stores files, download the issue's attachments whose names start with `design-` to a folder, unzip any `.zip` there, and add `--attachments <dir>`.
 3. If it returns a design, show the user its `state`, `changes` and `missing`, and ask whether to keep it, revise it or start over. To revise, copy the restored files into the workspace.
 4. Run `node scripts/sentinel.mjs design new <id> --json`. It creates the private workspace, with the notes template `design.md` and a `drafts` folder. Keep every design file inside it.
 5. Read the PRD if there is one, and the project's own design: components, styles, tokens, layouts, copy, similar screens. For a project without a UI, say so and ask for a reference or a direction.
@@ -60,13 +60,13 @@ Run `node scripts/sentinel.mjs design package <id> --issue-file <file> --approva
 - neither when it takes no uploads.
 - `--max-comment <characters>` when the tracker's comments are shorter than 60,000 characters (Jira: 32,000).
 
-On exit `2`, fix every entry in `problems`. A fix that changes what the user saw or read needs their approval again. On any other error, stop and show it.
+On exit `2`, fix every entry in `problems`. Check `ignored` too: those files are not published. Rename an image the user approved (letters, digits, `-` and `_`; `png`, `jpg`, `gif` or `webp`) and move real drafts to `drafts`, then package again. A fix that changes what the user saw or read needs their approval again. On any other error, stop and show it.
 
 ## Publish and prove it
 
 1. `comment` on the issue with each file in `comments`, in order and exactly as written. Never edit the issue's body or an earlier revision's comments.
 2. Upload each file in `uploads` under the name it has. With `gh`, attach the images in the same command as the first comment file, so their links are rewritten; for other trackers use `attach`. If an upload fails, treat the file as pending.
-3. Give the user every `pending` file with its full path, and tell them to add it to the issue under that exact name.
+3. Give the user every `pending` file with its full path, and tell them to drag it into a **new comment** under that exact name, not into the issue's description. The comment must come from someone who may approve designs.
 4. `get` the issue again, save it as before, and run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json` (with `--attachments <dir>` for files the tracker stores).
 5. Only `state: "current"` means published. On `incomplete`, tell the user what is in `missing`, post or upload it again, and check again after the user has added pending files. Never call a partial upload done.
 6. The local tracker writes comments and attachments into its folder in the repository. Do not commit or push them; tell the user they are there.

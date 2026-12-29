@@ -34,7 +34,8 @@ The revision id is a hash of the files and of what the issue asks for, so any ch
 | nothing                                                     | inline | inline, in full | pending upload |
 
 Inline text is split into numbered parts that fit the comment limit (`--max-comment`, 60,000
-characters by default). A file that needs more than 8 comments is left as a pending upload.
+characters by default). A file that needs more than 8 comments is left as a pending upload. The user adds pending
+files in a new comment, under the exact name given.
 
 ## Restore
 
@@ -49,8 +50,10 @@ characters by default). A file that needs more than 8 comments is left as a pend
 | `none`       | 2    | no approved design                                                  |
 
 - **Authors.** Anyone may be able to comment, so `--author` names who may approve. It is required as
-  soon as design comments name an author. Comments by others are ignored and reported.
+  soon as design comments name an author. Comments by others are ignored and reported. The local
+  tracker records no authors: pass `--local` instead. Without it, a design comment that has no author
+  is an error.
 - **Attachments.** Files stored by the tracker are checked with `--attachments <dir>`, a folder with
-  the downloads under their published names.
+  the downloads under their published names; unzip any `.zip` first.
 - **Images** are checked for presence only, because trackers may re-encode them. Text is checked by hash.
 - Ticking a criterion, or editing Context or Attachments, does not make a design stale.

@@ -96,7 +96,7 @@ describe('sentinel design', () => {
     expect(p.ignored).toEqual(['options.html']);
     expect(p.uploads).toHaveLength(2);
 
-    const restore = ['design', 'restore', '1', '--issue-file', 'issue.json'];
+    const restore = ['design', 'restore', '1', '--issue-file', 'issue.json', '--local'];
     expect((await run(...restore)).text).toBe('none');
     for (const path of p.comments) await run('issue', 'comment', '1', '--body-file', path);
     await saveIssue();

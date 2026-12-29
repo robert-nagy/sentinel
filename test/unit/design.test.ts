@@ -97,6 +97,21 @@ describe('packageDesign checks', () => {
     const problems = problemsOf(withFile('prototype.html', page));
     expect(problems).toHaveLength(3);
     expect(problems.join()).toMatch(/app\.js.*x\.css.*a\.png/);
+    for (const [content, name] of [
+      ['<style>a{background:url(hero.png)}</style>', 'hero.png'],
+      ['<style>@import "theme.css";</style>', 'theme.css'],
+      ['<style>@import url(other.css);</style>', 'other.css'],
+      ['<img srcset="data:image/png;base64,AA 1x, big.png 2x">', 'big.png'],
+      ['<script type="module">import { a } from "./app.js";</script>', './app.js'],
+      ['<script>await import("./lazy.js")</script>', './lazy.js'],
+    ] as const) {
+      const [problem, ...rest] = problemsOf(withFile('prototype.html', content));
+      expect(problem, content).toContain(`loads ${name}`);
+      expect(rest).toEqual([]);
+    }
+    const own = `<style>a{fill:url(#g);src:url("data:font/woff2;base64,AA")}</style>
+      <script>const url = (p) => p; url('x'); const t = 'imported from "here"';</script>`;
+    expect(problemsOf(withFile('prototype.html', own.replace(/const t.*;/, '')))).toEqual([]);
   });
 
   it('refuses secrets without repeating them, and files over the cap', () => {
@@ -192,11 +207,35 @@ describe('restoreDesign', () => {
     expect(restore([...posted(p), { author: 'robert', body: img }]).state).toBe('current');
   });
 
+  it('does not take one preview for another with a longer name', () => {
+    const image = (name: string) => ({ name, bytes: new Uint8Array([1]) });
+    const files = [...input().files, image('error-mobile.png'), image('error.png')];
+    const p = packaged({ files });
+    const each = p.comments.map((body) => ({
+      author: 'robert',
+      body: body.replace(/\]\(\.\/design-[0-9a-f]+-/g, '](https://example.com/'),
+    }));
+    const urls = Object.fromEntries(restore(each).images.map((i) => [i.name, i.url]));
+    expect(urls).toMatchObject({
+      'error.png': 'https://example.com/error.png',
+      'error-mobile.png': 'https://example.com/error-mobile.png',
+    });
+    const without = each.map((c) => ({
+      ...c,
+      body: c.body.replace('](https://example.com/error.png)', '](./error.png)'),
+    }));
+    expect(restore(without).state).toBe('incomplete');
+    expect(problemsOf(input({ files: [...files, image('error.jpg')] })).join()).toContain(
+      'its own name',
+    );
+  });
+
   it('checks downloaded attachments, and refuses an altered one', () => {
     const p = packaged({ uploads: true });
     const get = (page: string) =>
       restoreDesign({
         snapshot: { body: issueBody, comments: p.comments.map((body) => ({ body })) },
+        anonymous: true,
         attachments: new Map([
           [`${p.revision}-prototype.html`, bytes(page)],
           [`${p.revision}-desktop.png`, new Uint8Array([1])],
@@ -240,7 +279,10 @@ describe('restoreDesign', () => {
     );
     expect(restore(forged)).toMatchObject({ state: 'none', ignoredAuthors: ['stranger'] });
     const anonymous = forged.map(({ body }) => ({ body }));
-    expect(restore(anonymous).state).toBe('none');
+    expect(() => restore(anonymous)).toThrow(/no author/);
+    expect(() => restoreDesign({ snapshot: { body: issueBody, comments: anonymous } })).toThrow(
+      /--local/,
+    );
   });
 
   it('rejects a manifest that was edited', () => {
@@ -262,6 +304,7 @@ describe('parseIssueSnapshot', () => {
         { body: 'a', author: { login: 'robert' } },
         { body: 'b', author: 'jo' },
         { body: 'c', author: null },
+        { body: 'd', user: { login: 'rest' } },
       ],
     });
     expect(parseIssueSnapshot(text, 'i.json')).toEqual({
@@ -271,6 +314,7 @@ describe('parseIssueSnapshot', () => {
         { body: 'a', author: 'robert' },
         { body: 'b', author: 'jo' },
         { body: 'c', author: 'unknown' },
+        { body: 'd', author: 'rest' },
       ],
     });
   });

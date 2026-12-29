@@ -274,11 +274,12 @@ describe('UI/UX design (issue 55)', () => {
     }
   });
 
-  it('always names who may approve when it restores a design', () => {
+  it('tells every caller of restore how to read a design from the local tracker', () => {
     for (const name of skills) {
       const text = read(name);
       const calls = text.match(/`node scripts\/sentinel\.mjs design restore[^`]*`/g) ?? [];
       for (const call of calls) expect(call, name).toContain('--author');
+      if (calls.length > 0) expect(text, name).toContain('`--local`');
     }
   });
 });

@@ -93,26 +93,32 @@ function splitFrontMatter(
   return parsed;
 }
 
+/** The heading `comment()` writes. It always starts a comment, even after an unclosed fence. */
+const COMMENT_HEADING = /^### (?=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$)/m;
+
 function parseComments(section: string): LocalComment[] {
   const comments: LocalComment[] = [];
-  const lines = section.split('\n');
-  const kinds = fencedLines(lines);
-  let current: { at: string; lines: string[] } | undefined;
-  const close = () => {
-    if (current !== undefined) {
-      comments.push({ at: current.at, body: current.lines.join('\n').trim() });
-    }
-  };
-  lines.forEach((line, i) => {
-    // A `### ` line inside fenced code belongs to the comment.
-    const at = kinds[i] === 'prose' ? /^### (.+)$/.exec(line)?.[1] : undefined;
-    if (at === undefined) current?.lines.push(line);
-    else {
-      close();
-      current = { at: at.trim(), lines: [] };
-    }
+  section.split(COMMENT_HEADING).forEach((chunk, index) => {
+    // The first chunk comes before any written heading; it may hold hand-written comments.
+    const lines = (index === 0 ? chunk : `### ${chunk}`).split('\n');
+    const kinds = fencedLines(lines);
+    let current: { at: string; lines: string[] } | undefined;
+    const close = () => {
+      if (current !== undefined) {
+        comments.push({ at: current.at, body: current.lines.join('\n').trim() });
+      }
+    };
+    lines.forEach((line, i) => {
+      // Any other `### ` line inside fenced code belongs to the comment.
+      const at = kinds[i] === 'prose' ? /^### (.+)$/.exec(line)?.[1] : undefined;
+      if (at === undefined) current?.lines.push(line);
+      else {
+        close();
+        current = { at: at.trim(), lines: [] };
+      }
+    });
+    close();
   });
-  close();
   return comments;
 }
 
