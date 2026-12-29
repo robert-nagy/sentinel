@@ -89,7 +89,9 @@ const NOT_REQUIREMENTS = new Set(['attachments', 'context']);
 /** What the issue asks for, as hashes. Ticking a criterion's checkbox is not a change. */
 export function requirementsOf(issueBody: string): Requirements {
   const unticked = issueBody.replace(/\r\n?/g, '\n').replace(/\[[xX]\]/g, '[ ]');
-  const sections = bodySections(unticked).filter(
+  // GitHub issue forms render each field as a `###` heading.
+  const headed = /^## /m.test(unticked) ? unticked : unticked.replace(/^### /gm, '## ');
+  const sections = bodySections(headed).filter(
     (s) => !NOT_REQUIREMENTS.has(s.heading.toLowerCase()),
   );
   const text = sections.map((s) => `${s.heading}\n${s.text}`).join('\n');
@@ -201,7 +203,8 @@ export interface DesignProblems {
   readonly problems: readonly string[];
 }
 
-const SELF_CONTAINED = /^(?:data:|#|about:|\$\{)/i;
+/** Kept in the page, or built by a script (`${src}`, `' + src + '`), which nobody can check here. */
+const SELF_CONTAINED = /^(?:data:|#|about:|\$\{|['"`]?\s*\+)/i;
 
 /** References that would be lost when the page is rebuilt from the issue. */
 function externalReferences(html: string): string[] {
@@ -463,6 +466,8 @@ export function packageDesign(input: PackageInput): DesignPackage | DesignProble
 
 export interface IssueComment {
   readonly body: string;
+  /** When it was posted, as the tracker writes it. */
+  readonly at?: string | undefined;
   readonly author?: string | undefined;
 }
 
@@ -486,14 +491,27 @@ const authorSchema = z
   .nullish()
   // A tracker that names authors but not this one (a deleted account) gives null: not trusted.
   .transform((a) => (a === null ? 'unknown' : a));
+const time = z.string().nullish().catch(undefined);
 const snapshotSchema = z.object({
   body: z.string().nullish(),
   comments: z.array(
     z.union([
       z.string().transform((body): IssueComment => ({ body })),
       z
-        .looseObject({ body: z.string(), author: authorSchema, user: authorSchema })
-        .transform((c): IssueComment => ({ body: c.body, author: c.author ?? c.user })),
+        .looseObject({
+          body: z.string(),
+          author: authorSchema,
+          user: authorSchema,
+          createdAt: time,
+          created_at: time,
+          created: time,
+          at: time,
+        })
+        .transform((c): IssueComment => ({
+          body: c.body,
+          author: c.author ?? c.user,
+          at: c.createdAt ?? c.created_at ?? c.created ?? c.at ?? undefined,
+        })),
     ]),
   ),
 });
@@ -512,9 +530,12 @@ export function parseIssueSnapshot(text: string, source: string): IssueSnapshot 
       `${source} must be {"body": "…", "comments": [{"author": "…", "body": "…"}]}, with every comment of the issue`,
     );
   }
+  // Oldest first, whatever order the tool used; without times, the order given stands.
+  const timed = parsed.data.comments.map((c) => ({ ...c, time: Date.parse(c.at ?? '') }));
+  if (timed.every((c) => !Number.isNaN(c.time))) timed.sort((a, b) => a.time - b.time);
   return {
     body: parsed.data.body ?? '',
-    comments: parsed.data.comments.map((c) => ({ body: c.body, author: c.author })),
+    comments: timed.map((c) => ({ body: c.body, author: c.author })),
   };
 }
 

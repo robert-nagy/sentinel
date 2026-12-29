@@ -90,6 +90,11 @@ describe('packageDesign checks', () => {
     expect(problems[0]).toContain('does not mention AC-2');
   });
 
+  it('reads the criteria of an issue filed with the GitHub forms', () => {
+    const form = issueBody.replace(/^## /gm, '### ');
+    expect(requirementsOf(form)).toEqual(requirementsOf(issueBody));
+  });
+
   it('refuses a prototype that loads other files', () => {
     const page = `<script src="app.js"></script><link href='https://cdn.example/x.css'>
       <style>a{background:url(//cdn.example/a.png)}</style>
@@ -112,7 +117,8 @@ describe('packageDesign checks', () => {
     const own = `<style>a{fill:url(#g);src:url("data:font/woff2;base64,AA")}</style>
       <script>const url = (p) => p; url('x'); const t = 'imported from "here"';</script>`;
     expect(problemsOf(withFile('prototype.html', own))).toEqual([]);
-    const calls = `<script>Array.from('ABC');\ngsap.from('.card'); say('to import "a.csv"')</script>`;
+    const calls = `<script>Array.from('ABC');\ngsap.from('.card'); say('to import "a.csv"');
+      el.innerHTML = '<img src="' + icons[i] + '">';</script>`;
     expect(problemsOf(withFile('prototype.html', calls))).toEqual([]);
   });
 
@@ -335,6 +341,17 @@ describe('parseIssueSnapshot', () => {
         { body: 'd', author: 'rest' },
       ],
     });
+  });
+
+  it('puts comments oldest first when they carry a time', () => {
+    const read = (...comments: unknown[]) =>
+      parseIssueSnapshot(JSON.stringify({ body: '', comments }), 'i').comments.map((c) => c.body);
+    const late = { body: 'late', createdAt: '2026-12-02T00:00:00Z' };
+    expect(read(late, { body: 'early', created_at: '2026-12-01T00:00:00Z' })).toEqual([
+      'early',
+      'late',
+    ]);
+    expect(read(late, { body: 'no time' })).toEqual(['late', 'no time']);
   });
 
   it('refuses an issue saved without its comments', () => {

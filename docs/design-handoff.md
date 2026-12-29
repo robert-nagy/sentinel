@@ -40,7 +40,8 @@ files in a new comment, under the exact name given.
 ## Restore
 
 `sentinel design restore <issue> --issue-file <file> --author <login>` reads the issue as JSON,
-`{"body": "…", "comments": [{"author": "…", "body": "…"}]}`, and checks the newest approved revision:
+`{"body": "…", "comments": [{"author": "…", "body": "…"}]}`, and checks the newest approved revision. Comments are
+sorted by `createdAt`, `created_at`, `created` or `at` when all have one; otherwise list them oldest first:
 
 | State        | Exit | Meaning                                                             |
 | ------------ | ---- | ------------------------------------------------------------------- |
