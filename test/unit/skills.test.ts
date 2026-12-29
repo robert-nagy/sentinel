@@ -234,6 +234,56 @@ describe('stack and architecture decision (issue 44)', () => {
   });
 });
 
+describe('UI/UX design (issue 55)', () => {
+  const read = (name: string) =>
+    readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const section = (text: string, heading: string) =>
+    new RegExp(`^## ${heading}\\n[\\s\\S]*?(?=^## )`, 'm').exec(text)?.[0];
+
+  it('stops for approval before it packages, and proves the upload by reading it back', () => {
+    const text = read('sentinel-design');
+    const order = ['## Compare two', '## STOP for approval', '## Package', '## Publish and prove'];
+    const at = order.map((heading) => text.indexOf(heading));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(section(text, 'STOP for approval')).toContain('unattended run');
+    expect(section(text, 'Publish and prove it')).toContain('design restore');
+    expect(text).toContain('Never commit or push a design file');
+  });
+
+  it('is checked before the RFC in both SDLC skills, identically', () => {
+    const sdlc = section(read('sentinel-sdlc'), 'UI/UX design');
+    expect(sdlc, 'sentinel-sdlc has no UI/UX design section').toBeDefined();
+    expect(section(read('sentinel-sdlc-auto'), 'UI/UX design')).toBe(sdlc);
+    expect(sdlc).toContain('design restore');
+    expect(sdlc).toContain('An unattended run never approves');
+    for (const name of ['sentinel-sdlc', 'sentinel-sdlc-auto']) {
+      expect(read(name), name).toContain('see UI/UX design');
+    }
+    expect(RFC_TEMPLATE).toContain('## UI/UX design');
+  });
+
+  it('is offered by intake and prd, and checked by the reviewers', () => {
+    for (const name of ['sentinel-intake', 'sentinel-prd']) {
+      expect(read(name), name).toContain('offer the `sentinel-design` skill');
+    }
+    const reviewer = readFileSync(join(agentsDir, 'sentinel-reviewer.md'), 'utf8');
+    for (const text of [reviewer, read('sentinel-review')]) {
+      expect(text).toContain('category `design`');
+      expect(text).toContain('unverified');
+    }
+  });
+
+  it('tells every caller of restore how to read a design from the local tracker', () => {
+    for (const name of skills) {
+      const text = read(name);
+      const calls = text.match(/`node scripts\/sentinel\.mjs design restore[^`]*`/g) ?? [];
+      for (const call of calls) expect(call, name).toContain('--author');
+      if (calls.length > 0) expect(text, name).toContain('`--local`');
+    }
+  });
+});
+
 describe('commandChains', () => {
   it('stops at placeholders, flags and paths', () => {
     expect(

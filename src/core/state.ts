@@ -59,7 +59,7 @@ export class StateStore {
    * Creates the state directory with a `.gitignore` that ignores everything in it, so state
    * is never committed even in repositories whose own `.gitignore` does not mention it.
    */
-  private async ensureDir(): Promise<void> {
+  async ensureDir(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     const ignore = join(this.dir, '.gitignore');
     try {

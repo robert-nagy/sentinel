@@ -350,6 +350,15 @@ function contentOf(section: ParsedSection): string {
   return stripComments(section.lines.map((l) => l.text).join('\n')).trim();
 }
 
+/** The `##` sections of a body; text before the first heading comes first, with heading `''`. */
+export function bodySections(body: string): { heading: string; text: string }[] {
+  const { preamble, sections } = parseBody(body);
+  return [{ heading: '', lines: preamble }, ...sections].map((s) => ({
+    heading: s.heading,
+    text: stripComments(s.lines.map((l) => l.text).join('\n')).trim(),
+  }));
+}
+
 /** Items of a Markdown list: a `-`, `*` or `1.` line plus its indented continuation lines. */
 function listItems(section: ParsedSection): { text: string; line: number }[] {
   const items: { text: string; line: number }[] = [];
@@ -748,7 +757,8 @@ const IMAGE_EXTENSIONS = new Set([
 ]);
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv']);
 
-export type AttachmentKind = 'text' | 'image' | 'video' | 'binary';
+export const ATTACHMENT_KINDS = ['text', 'image', 'video', 'binary'] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export type AttachmentAction = 'inline' | 'attach' | 'pending-upload' | 'blocked' | 'rejected';
 
 export interface AttachmentPlan {
@@ -811,7 +821,8 @@ export function looksLikeText(bytes: Uint8Array): boolean {
   return false;
 }
 
-function fenceFor(text: string): string {
+/** A code fence longer than any inside `text`. */
+export function fenceFor(text: string): string {
   let longest = 0;
   for (const match of text.matchAll(/`{3,}/g)) longest = Math.max(longest, match[0].length);
   return '`'.repeat(Math.max(3, longest + 1));
@@ -862,7 +873,7 @@ export function renderInline(
 /** Decides, per file, how it is attached (docs/issue-format.md#attachments). */
 export async function planAttachment(
   input: AttachmentInput,
-  options: { trackerUploads: boolean },
+  options: { trackerUploads: boolean | readonly AttachmentKind[] },
 ): Promise<AttachmentPlan> {
   const name = baseName(input.path);
   const guess = kindByName(name);
@@ -903,7 +914,8 @@ export async function planAttachment(
       inline: block,
     };
   }
-  return options.trackerUploads
+  const uploads = options.trackerUploads;
+  return (typeof uploads === 'boolean' ? uploads : uploads.includes(kind))
     ? { ...base, kind, action: 'attach', reason: `${kind}: upload it with the tracker's own tool` }
     : {
         ...base,

@@ -34,7 +34,7 @@ You need the tracker before the interview: refining starts with `get`, and the a
 ## Plan attachments
 
 1. Collect the files the user mentions: logs, configuration, stack traces, screenshots, recordings. Save anything pasted into the chat (an image, a long log) to a file in your temp directory, outside the repository.
-2. Run `node scripts/sentinel.mjs issue attachments <files…> --json`. Add `--tracker-uploads` when the tracker can store files through your tools: always for the local tracker, and for Jira, Linear or Azure DevOps only when your tool there can upload. Never for GitHub: it has no upload API.
+2. Run `node scripts/sentinel.mjs issue attachments <files…> --json`. Add `--tracker-uploads` when the tracker can store files through your tools: always for the local tracker, and for Jira, Linear or Azure DevOps only when your tool there can upload. For GitHub, use `--upload-kinds image,video` instead when the `--attach` option appears in the help of the `gh` command you file or comment with (it takes images and videos only), and neither option when it does not.
 3. Act on each file's `action`:
    - `inline`: the file goes into the body, in the `<details>` block the result gives (long text is already cut to its first and last 80 lines).
    - `attach`: upload it with `attach` after the issue exists.
@@ -88,13 +88,13 @@ Wait for the user's answer. Apply any changes they ask for and lint again before
 
 1. **New issue:** `create` it with the approved title, the linted body file and the labels mapped through `labelMap`. Note the id and link.
 2. **Refine:** first `comment` on the issue with its original body, verbatim, under a line such as "Original description, before it was rewritten in the sentinel issue format:". Only then `update` the title and body to the approved draft, and add the mapped labels.
-3. `attach` every file planned as `attach`. For the local tracker that is `node scripts/sentinel.mjs issue attach <id> <file>`, which copies the file next to the issue and links it from the Attachments section. If an upload fails, treat that file as pending upload.
-4. List every _pending upload_ file for the user with its full path, and tell them exactly what to do: open the issue (give the link), edit the description or add a comment, and drag the files in. GitHub has no upload API, so this one step is theirs.
+3. `attach` every file planned as `attach`. With `gh`, attach the images and videos in the same command that files the issue. For the local tracker it is `node scripts/sentinel.mjs issue attach <id> <file>`, which copies the file next to the issue and links it from the Attachments section. If an upload fails, treat that file as pending upload.
+4. List every _pending upload_ file for the user with its full path, and tell them exactly what to do: open the issue (give the link), edit the description or add a comment, and drag the files in.
 5. The local tracker writes the issue and its attachments into the repository. Leave them for the user to commit on a branch, and delete the draft and candidates files in `.sentinel/state/`.
 
 ## Offer the next step
 
-Tell the user the issue id and link. For a feature, offer to write its PRD with the `sentinel-prd` skill, which maps the issue's sections onto the PRD; for a bug, offer `sentinel-sdlc` when they want it fixed now. Start neither without a yes.
+Tell the user the issue id and link. For a feature, offer to write its PRD with the `sentinel-prd` skill, which maps the issue's sections onto the PRD. When it changes a screen or a user journey, offer the `sentinel-design` skill first, which works out the UI/UX with the user before any technical planning. For a bug, offer `sentinel-sdlc` when they want it fixed now. Start neither without a yes.
 
 ## Guardrails
 

@@ -71,6 +71,13 @@ describe('render / parse', () => {
 });
 
 describe('LocalTracker', () => {
+  it('keeps headings in fenced code, and an unclosed fence inside its own comment', async () => {
+    await tracker.create({ title: 'Design' });
+    const bodies = ['```md\n### Not a comment\n```', '```\ncut off', 'after'];
+    for (const body of bodies) await tracker.comment(1, body);
+    expect((await tracker.get(1)).comments.map((c) => c.body)).toEqual(bodies);
+  });
+
   it('lists nothing before the directory exists', async () => {
     expect(await tracker.list({ status: 'all' })).toEqual([]);
   });

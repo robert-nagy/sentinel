@@ -27,7 +27,8 @@ Write the PRD yourself; sentinel only checks it. The validator is deterministic 
 
    Keep the issue's wording where it is already precise, and fill every PRD section the issue does not cover.
 
-4. Fill every section of the template. Each functional requirement `FR-n` needs at least one Given/When/Then scenario. Each non-functional requirement needs a number and a unit. Cover authentication, authorisation (RBAC) and input validation, data models, API contracts, and a test matrix with unit, integration, E2E and load tiers. Avoid vague words ("fast", "user-friendly", "etc.", "TBD").
+4. When the feature changes a screen or a user journey, look for an approved design. Save the issue with all its comments to `.sentinel/state/design-issue-<id>.json` as `{"body": "…", "comments": [{"author": "…", "createdAt": "…", "body": "…"}]}` (without times, list the comments oldest first), keeping every author, and run `node scripts/sentinel.mjs design restore <id> --issue-file <file> --author <login> --json`, with `--author` for each person who may approve designs (`--local` instead for the local tracker), and `--attachments <dir>` for downloaded attachments whose names start with `design-` (unzipped). On `current`, take the flows, states and accessibility rules from it, and name the revision id with a link to its comment in 1. Context. On `stale` or `incomplete`, tell the user what changed or is missing. Never copy the design into the PRD and never treat it as approved yourself.
+5. Fill every section of the template. Each functional requirement `FR-n` needs at least one Given/When/Then scenario. Each non-functional requirement needs a number and a unit. Cover authentication, authorisation (RBAC) and input validation, data models, API contracts, and a test matrix with unit, integration, E2E and load tiers. Avoid vague words ("fast", "user-friendly", "etc.", "TBD").
 
 ## Score and validate
 
@@ -35,7 +36,7 @@ Write the PRD yourself; sentinel only checks it. The validator is deterministic 
 2. Write the scores to `.sentinel/state/<slug>-scores.json` as `{"clarity": 0, "testability": 0, "completeness": 0, "security": 0, "feasibility": 0}`. That folder is git-ignored.
 3. Run `node scripts/sentinel.mjs prd validate <file> --scores .sentinel/state/<slug>-scores.json --json`.
 4. Act on the exit code:
-   - `0` accept: the PRD passes. Tell the user where it is.
+   - `0` accept: the PRD passes. Tell the user where it is. When the feature changes a screen or a user journey and has no current approved design, offer the `sentinel-design` skill before `sentinel-sdlc`.
    - `2` refine: fix every entry in `issues`, re-score, and validate again. sentinel counts the passes; do not exceed the limit it reports.
    - `3` escalate: stop. Print the `message` from the result exactly as given and ask the user to continue with a higher-reasoning model.
 

@@ -107,16 +107,18 @@ Each attachment is one bullet: the file name, what it shows, and how it was atta
 
 `sentinel issue attachments <files…> --json` decides how each file is attached:
 
-| File                                          | Handling                                                                 |
-| --------------------------------------------- | ------------------------------------------------------------------------ |
-| Text, up to 200 lines                         | inlined in a `<details>` block                                           |
-| Text, longer                                  | inlined, first and last 80 lines, with a marker for the cut              |
-| Text containing a secret pattern              | **blocked** until the user redacts it                                    |
-| Image, video or other binary                  | `attach` with the tracker's tool if it can upload; else _pending upload_ |
-| Over the size cap (10 MB images, 25 MB other) | rejected, with the reason                                                |
+| File                                          | Handling                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| Text, up to 200 lines                         | inlined in a `<details>` block                                         |
+| Text, longer                                  | inlined, first and last 80 lines, with a marker for the cut            |
+| Text containing a secret pattern              | **blocked** until the user redacts it                                  |
+| Image, video or other binary                  | `attach` if the tracker takes that kind of file; else _pending upload_ |
+| Over the size cap (10 MB images, 25 MB other) | rejected, with the reason                                              |
 
 For _pending upload_ files the agent tells the user, after filing, exactly which files to drag
-into the issue (GitHub has no upload API). The local tracker stores files under
+into the issue. `--tracker-uploads` says the tracker takes any file; `--upload-kinds image,video` says
+it takes only those kinds, as GitHub does through a `gh` whose issue commands have `--attach`. An approved UI/UX design is published separately and in full: see
+[design-handoff.md](design-handoff.md). The local tracker stores files under
 `<localDir>/attachments/<id>/` and links them by relative path.
 
 ## Lint rules

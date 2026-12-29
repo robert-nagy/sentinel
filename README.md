@@ -12,7 +12,7 @@ pass a quality gate, then issue → isolated worktree → RFC → test-driven im
 request.
 
 > **Status: early development.** Versions 0.1.0 to 0.3.0 are tagged, but sentinel is not yet listed
-> in any tool's public marketplace; the plugin installs from this repository and all eight skills
+> in any tool's public marketplace; the plugin installs from this repository and all skills
 > ship today. See the
 > [implementation plan](docs/PLAN.md) for the roadmap.
 
@@ -69,7 +69,12 @@ support them.
 3. **Write a PRD.** "Use sentinel-prd to write a PRD for issue 42." The agent drafts the document
    from the template, scores itself against the rubric, and `sentinel prd validate` accepts it,
    asks for a refinement, or escalates after the refinement limit.
-4. **Implement an issue.** "Use sentinel-sdlc on issue 42." The agent resolves your tracker, creates
+4. **Design the UI/UX.** "Use sentinel-design on issue 42." For work that changes a screen, the agent
+   shows two alternatives side by side in the integrated browser, iterates on a clickable prototype
+   with you and **stops for your approval**. It then publishes the prototype, screenshots and notes
+   to the issue and reads them back to check that nothing is missing. Drafts stay on your machine,
+   and no design file is committed ([how designs are stored](docs/design-handoff.md)).
+5. **Implement an issue.** "Use sentinel-sdlc on issue 42." The agent resolves your tracker, creates
    a worktree on a branch named by sentinel, writes an RFC and **stops for your approval**, then
    implements test-first, reviews the diff, opens a pull request and babysits its CI. It never
    merges.
@@ -80,6 +85,7 @@ support them.
 | -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
 | `sentinel-doctor`    | shipped | Checks that sentinel can run here                                                              |
 | `sentinel-prd`       | shipped | Drafts and validates a PRD                                                                     |
+| `sentinel-design`    | shipped | Designs the UI/UX with you in the browser and publishes the approved revision to the issue     |
 | `sentinel-sdlc`      | shipped | Issue to pull request, with an RFC approval stop                                               |
 | `sentinel-sdlc-auto` | shipped | Same, without the approval stop                                                                |
 | `sentinel-setup`     | shipped | Bootstraps a repository: domain, stack and architecture decisions, test tiers, CI workflows    |
@@ -96,6 +102,8 @@ the gap list before it files anything, and `sentinel-intake` for your approval o
 `sentinel-setup` decides the stack, the architecture and the folder layout with you and records
 them ([ADR-0009](docs/adr/0009-stack-and-architecture-decision.md)); both SDLC skills hold their
 RFCs to that decision and stop to ask when an issue needs a choice that is not recorded.
+They also look for an approved design on the issue before the RFC
+([ADR-0011](docs/adr/0011-designs-live-on-the-issue.md)), and the review compares the result with it.
 
 ## Lessons
 
